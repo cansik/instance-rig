@@ -14,7 +14,7 @@ from projectrig import _math, _vision
 from projectrig.BodyPixDetector import BodyPixDetector
 from projectrig.BodyPixPoseMapping import BodyPixPoseMapping as pm
 from projectrig.model import Vector
-from projectrig.model.Bone import Bone
+from projectrig.model.Joint import Joint
 from projectrig.model.Rig import Rig
 
 
@@ -38,30 +38,30 @@ class ProjectRig:
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._mesh = o3d.io.read_triangle_mesh(input_path)
 
-        root_bone = self.generate_bones(input_path)
+        root_joint = self.generate_joints(input_path)
         skin = self.generate_skin()
 
-        return Rig(root_bone)
+        return Rig(root_joint)
 
-    def generate_bones(self, input_path: str) -> Bone:
+    def generate_joints(self, input_path: str) -> Joint:
         # predict 3d points
         self.body_pix.reset()
         results = self.muke.detect(input_path, views=self.render_views)
         keypoints = {kp.index: kp for kp in results}
 
-        # display bones
+        # display joints
         if self.debug:
             preview.preview_3d_keypoints(self._mesh, results)
 
-        # calculate full bone rig
-        root_bone = self._interpolate_bones(keypoints)
+        # calculate full skeleton rig
+        root_joint = self._interpolate_joints(keypoints)
 
         if self.debug:
-            preview.render_bones(self._mesh, root_bone)
+            preview.render_joints(self._mesh, root_joint)
 
-        return root_bone
+        return root_joint
 
-    def _interpolate_bones(self, keypoints: Dict[int, KeyPoint3]) -> Bone:
+    def _interpolate_joints(self, keypoints: Dict[int, KeyPoint3]) -> Joint:
         # helper methods
         def kp(id: int) -> KeyPoint3:
             return keypoints[id]
@@ -87,32 +87,32 @@ class ProjectRig:
         left_upper_arm_angle = 2 * np.pi - angle_for_section(skeleton_up, pm.LeftShoulder, pm.LeftElbow)
         right_upper_arm_angle = np.pi - angle_for_section(skeleton_up, pm.RightShoulder, pm.RightElbow)
 
-        # create individual bones
-        hip = Bone("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
-        spine1 = Bone("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
-        spine2 = Bone("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
-        spine3 = Bone("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
+        # create individual joints
+        hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
+        spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
+        spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
+        spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
 
-        neck = Bone("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5))
-        head = Bone("head", p(pm.Nose))
+        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5))
+        head = Joint("head", p(pm.Nose))
 
-        left_shoulder = Bone("leftShoulder", p(pm.LeftShoulder), rotation=(0, 0, left_upper_arm_angle))
-        right_shoulder = Bone("rightShoulder", p(pm.RightShoulder), rotation=(0, 0, right_upper_arm_angle))
+        left_shoulder = Joint("leftShoulder", p(pm.LeftShoulder), rotation=(0, 0, left_upper_arm_angle))
+        right_shoulder = Joint("rightShoulder", p(pm.RightShoulder), rotation=(0, 0, right_upper_arm_angle))
 
-        left_elbow = Bone("leftElbow", p(pm.LeftElbow))
-        right_elbow = Bone("rightElbow", p(pm.RightElbow))
+        left_elbow = Joint("leftElbow", p(pm.LeftElbow))
+        right_elbow = Joint("rightElbow", p(pm.RightElbow))
 
-        left_wrist = Bone("leftWrist", p(pm.LeftWrist))
-        right_wrist = Bone("rightWrist", p(pm.RightWrist))
+        left_wrist = Joint("leftWrist", p(pm.LeftWrist))
+        right_wrist = Joint("rightWrist", p(pm.RightWrist))
 
-        left_hip = Bone("leftHip", p(pm.LeftHip))
-        right_hip = Bone("rightHip", p(pm.RightHip))
+        left_hip = Joint("leftHip", p(pm.LeftHip))
+        right_hip = Joint("rightHip", p(pm.RightHip))
 
-        left_knee = Bone("leftKnee", p(pm.LeftKnee))
-        right_knee = Bone("rightKnee", p(pm.RightKnee))
+        left_knee = Joint("leftKnee", p(pm.LeftKnee))
+        right_knee = Joint("rightKnee", p(pm.RightKnee))
 
-        left_ankle = Bone("leftAnkle", p(pm.LeftAnkle))
-        right_ankle = Bone("rightAnkle", p(pm.RightAnkle))
+        left_ankle = Joint("leftAnkle", p(pm.LeftAnkle))
+        right_ankle = Joint("rightAnkle", p(pm.RightAnkle))
 
         # construct skeleton
         hip.children = [spine1, left_hip, right_hip]

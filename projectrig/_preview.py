@@ -5,7 +5,7 @@ import open3d as o3d
 from muke.model.KeyPoint3 import KeyPoint3
 
 from projectrig.model import Vector
-from projectrig.model.Bone import Bone
+from projectrig.model.Joint import Joint
 
 
 def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9]):
@@ -48,10 +48,10 @@ def preview_3d_keypoints(mesh: o3d.geometry.TriangleMesh,
     o3d.visualization.draw_geometries(meshes, window_name=title)
 
 
-def render_bones(mesh: o3d.geometry.TriangleMesh,
-                 root_bone: Bone,
-                 markers: List[Vector] = None,
-                 title: str = "Bones"):
+def render_joints(mesh: o3d.geometry.TriangleMesh,
+                  root_joint: Joint,
+                  markers: List[Vector] = None,
+                  title: str = "Joints"):
     meshes = []
     if markers is None:
         markers = []
@@ -59,15 +59,16 @@ def render_bones(mesh: o3d.geometry.TriangleMesh,
     wireframe = o3d.geometry.LineSet.create_from_triangle_mesh(mesh)
     meshes.append(wireframe)
 
-    for bone in root_bone:
-        bone_marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.1)
-        bone_marker.translate(bone.position)
-        R = bone_marker.get_rotation_matrix_from_xyz(bone.rotation)
-        bone_marker.rotate(R, center=bone.position)
-        meshes.append(bone_marker)
+    for joint in root_joint:
+        joint_marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.1)
+        joint_marker.translate(joint.position)
+        R = joint_marker.get_rotation_matrix_from_xyz(joint.rotation)
+        joint_marker.rotate(R, center=joint.position)
+        meshes.append(joint_marker)
 
-        for child in bone.children:
-            meshes.append(draw_cone(bone.position, child.position, color=[1.0, 0.2, 0.2]))
+        # render bones
+        for child in joint.children:
+            meshes.append(draw_cone(joint.position, child.position, color=[1.0, 0.2, 0.2]))
 
     for marker_position in markers:
         marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=.025)
