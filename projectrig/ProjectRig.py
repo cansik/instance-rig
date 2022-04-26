@@ -1,18 +1,16 @@
 from typing import Optional, Dict
 
 import numpy as np
+import open3d as o3d
 from muke.Muke import Muke
 from muke.model.DetectionView import DetectionView
 from muke.model.KeyPoint3 import KeyPoint3
 from muke.model.MukeConfiguration import MukeConfiguration
-from tf_bodypix.bodypix_js_utils.keypoints import PART_IDS
 
+import projectrig._preview as preview
 from projectrig import _math
 from projectrig.BodyPixDetector import BodyPixDetector
 from projectrig.BodyPixPoseMapping import BodyPixPoseMapping as pm
-
-import open3d as o3d
-import projectrig._preview as preview
 from projectrig.model import Vector
 from projectrig.model.Bone import Bone
 from projectrig.model.Rig import Rig
@@ -38,8 +36,10 @@ class ProjectRig:
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._mesh = o3d.io.read_triangle_mesh(input_path)
 
+        skin = self.generate_skin()
         root_bone = self.generate_bones(input_path)
-        print(root_bone)
+
+        return Rig(root_bone)
 
     def generate_bones(self, input_path: str) -> Bone:
         # predict 3d points
@@ -71,9 +71,19 @@ class ProjectRig:
             a, b = p(id_a), p(id_b)
             return _math.interpolate(a, b, t)
 
+        def angle_for_section(reference: Vector, id_a: int, id_b: int) -> float:
+            a, b = p(id_a), p(id_b)
+            v = b - a
+            return _math.dot_product_angle(reference, v)
+
         # predict intermediate points
         hip_center = lerp(pm.LeftHip, pm.RightHip, 0.5)
         shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
+
+        # calculate arm rotation
+        skeleton_up = hip_center - shoulder_center
+        left_upper_arm_angle = 2 * np.pi - angle_for_section(skeleton_up, pm.LeftShoulder, pm.LeftElbow)
+        right_upper_arm_angle = np.pi - angle_for_section(skeleton_up, pm.RightShoulder, pm.RightElbow)
 
         # create individual bones
         hip = Bone("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
@@ -84,8 +94,8 @@ class ProjectRig:
         neck = Bone("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5))
         head = Bone("head", p(pm.Nose))
 
-        left_shoulder = Bone("leftShoulder", p(pm.LeftShoulder))
-        right_shoulder = Bone("rightShoulder", p(pm.RightShoulder))
+        left_shoulder = Bone("leftShoulder", p(pm.LeftShoulder), rotation=(0, 0, left_upper_arm_angle))
+        right_shoulder = Bone("rightShoulder", p(pm.RightShoulder), rotation=(0, 0, right_upper_arm_angle))
 
         left_elbow = Bone("leftElbow", p(pm.LeftElbow))
         right_elbow = Bone("rightElbow", p(pm.RightElbow))
@@ -124,3 +134,7 @@ class ProjectRig:
         right_knee.children = [right_ankle]
 
         return hip
+
+    def generate_skin(self) -> int:
+        # mask = self.body_pix.result.get_mask()
+        return 0

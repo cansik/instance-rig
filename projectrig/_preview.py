@@ -62,15 +62,15 @@ def render_bones(mesh: o3d.geometry.TriangleMesh,
     for bone in root_bone:
         bone_marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.1)
         bone_marker.translate(bone.position)
-        # R = bone_marker.get_rotation_matrix_from_xyz(bone.rotation)
-        # bone_marker.rotate(R, center=(0, 0, 0))  # todo: maybe rotation is at current position
+        R = bone_marker.get_rotation_matrix_from_xyz(bone.rotation)
+        bone_marker.rotate(R, center=bone.position)
         meshes.append(bone_marker)
 
         for child in bone.children:
             meshes.append(draw_cone(bone.position, child.position, color=[1.0, 0.2, 0.2]))
 
     for marker_position in markers:
-        marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(0.025)
+        marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=.025)
         marker.paint_uniform_color([1, 0.2, 0])
         marker.translate(marker_position)
         meshes.append(marker)
