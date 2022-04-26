@@ -24,3 +24,11 @@ def dot_product_angle(v1: Vector, v2: Vector) -> float:
         angle = np.degrees(arccos)
         return angle
     return 0
+
+
+def normalize(data: np.ndarray) -> np.ndarray:
+    low, high = min(data), max(data)
+
+    a = -low
+    b = 1 / (a + high)
+    return (data + a) * b

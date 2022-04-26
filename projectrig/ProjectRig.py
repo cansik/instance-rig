@@ -1,14 +1,16 @@
 from typing import Optional, Dict
 
+import cv2
 import numpy as np
 import open3d as o3d
 from muke.Muke import Muke
 from muke.model.DetectionView import DetectionView
 from muke.model.KeyPoint3 import KeyPoint3
 from muke.model.MukeConfiguration import MukeConfiguration
+from numba import jit, prange
 
 import projectrig._preview as preview
-from projectrig import _math
+from projectrig import _math, _vision
 from projectrig.BodyPixDetector import BodyPixDetector
 from projectrig.BodyPixPoseMapping import BodyPixPoseMapping as pm
 from projectrig.model import Vector
@@ -36,8 +38,8 @@ class ProjectRig:
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._mesh = o3d.io.read_triangle_mesh(input_path)
 
-        skin = self.generate_skin()
         root_bone = self.generate_bones(input_path)
+        skin = self.generate_skin()
 
         return Rig(root_bone)
 
@@ -136,5 +138,48 @@ class ProjectRig:
         return hip
 
     def generate_skin(self) -> int:
-        # mask = self.body_pix.result.get_mask()
+        # todo: maybe use texture for a better mapping (or orthogonal rendering)
+        result = self.body_pix.result
+        image = self.body_pix.image
+
+        mask = result.get_mask(0)
+        part_map = result.get_scaled_part_segmentation(mask)
+        colored_mask = result.get_colored_part_mask(mask).astype(np.uint8)
+
+        if self.debug:
+            cv2.imshow("Body Part Segmentation", colored_mask)
+            cv2.waitKey()
+
+        body, y, yh, x, xw = _vision.extract_largest_roi(image)
+        body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
+
+        # project vertices (do not depend on uv)
+        vertices = np.asarray(self._mesh.vertices)
+
+        u = _math.normalize(vertices[:, 0])
+        v = _math.normalize(vertices[:, 1])
+
+        uv = np.column_stack([u, v])
+
+        if self.debug or True:
+            body_colored_mask = _vision.extract_roi(colored_mask, (x, y, xw - x, yh - y), copy=True)
+            colors = self._create_colors(body_colored_mask, uv)
+            self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
+            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
+
         return 0
+
+    @staticmethod
+    @jit(nopython=True)
+    def _create_colors(color_map: np.ndarray, uv: np.ndarray) -> np.ndarray:
+        vertex_count = len(uv)
+        colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)
+        h, w = color_map.shape[:2]
+
+        for i in prange(len(uv)):
+            x = min(int(uv[i, 0] * w), w - 1)
+            y = min(int(uv[i, 1] * h), h - 1)
+            colors[i] = color_map[y, x] / 255.0
+
+        return colors
+

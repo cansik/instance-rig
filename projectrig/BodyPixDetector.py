@@ -5,7 +5,6 @@ import cv2
 import numpy as np
 from muke.detector.BaseDetector import BaseDetector
 from muke.detector.KeyPoint2 import KeyPoint2
-from tf_bodypix.bodypix_js_utils.types import Pose
 from tf_bodypix.model import BodyPixModelWrapper, BodyPixResultWrapper
 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
@@ -17,7 +16,7 @@ from tf_bodypix.api import download_model, load_model, BodyPixModelPaths
 class BodyPixDetector(BaseDetector):
     def __init__(self):
         self.bodypix_model: Optional[BodyPixModelWrapper] = load_model(download_model(
-            BodyPixModelPaths.RESNET50_FLOAT_STRIDE_32
+            BodyPixModelPaths.MOBILENET_RESNET50_FLOAT_STRIDE_16
         ))
 
         self.image: Optional[np.ndarray] = None
@@ -36,6 +35,7 @@ class BodyPixDetector(BaseDetector):
     def detect(self, image: np.ndarray) -> [KeyPoint2]:
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         result = self.bodypix_model.predict_single(image)
+
         poses = result.get_poses()
         pose = poses[0]
 

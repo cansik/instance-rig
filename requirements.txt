@@ -6,3 +6,5 @@ tf-bodypix[tf, tfjs]
 
 open3d
 opencv-python
+
+numba
