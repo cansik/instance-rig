@@ -1,6 +1,7 @@
 import os
 from typing import Optional
 
+import cv2
 import numpy as np
 from muke.detector.BaseDetector import BaseDetector
 from muke.detector.KeyPoint2 import KeyPoint2
@@ -33,6 +34,7 @@ class BodyPixDetector(BaseDetector):
         self.pose = None
 
     def detect(self, image: np.ndarray) -> [KeyPoint2]:
+        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         result = self.bodypix_model.predict_single(image)
         poses = result.get_poses()
         pose = poses[0]
@@ -40,7 +42,8 @@ class BodyPixDetector(BaseDetector):
         h, w = image.shape[:2]
 
         landmarks: [KeyPoint2] = []
-        for i, kp in pose.keypoints.items():
+        keypoints = sorted(list(pose.keypoints.items()), key=lambda x: x[0])
+        for i, kp in keypoints:
             lm = KeyPoint2(i, kp.position.x / w, kp.position.y / h, kp.score)
             landmarks.append(lm)
 
@@ -51,4 +54,3 @@ class BodyPixDetector(BaseDetector):
             self.image = image
 
         return landmarks
-

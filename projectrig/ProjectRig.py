@@ -1,11 +1,21 @@
+from typing import Optional, Dict
+
+import numpy as np
 from muke.Muke import Muke
 from muke.model.DetectionView import DetectionView
+from muke.model.KeyPoint3 import KeyPoint3
 from muke.model.MukeConfiguration import MukeConfiguration
+from tf_bodypix.bodypix_js_utils.keypoints import PART_IDS
 
+from projectrig import _math
 from projectrig.BodyPixDetector import BodyPixDetector
+from projectrig.BodyPixPoseMapping import BodyPixPoseMapping as pm
 
 import open3d as o3d
 import projectrig._preview as preview
+from projectrig.model import Vector
+from projectrig.model.Bone import Bone
+from projectrig.model.Rig import Rig
 
 
 class ProjectRig:
@@ -18,22 +28,64 @@ class ProjectRig:
         self.render_views = [DetectionView("Front", rotation=0),
                              DetectionView("Back", rotation=180)]
 
+        self._mesh: Optional[o3d.geometry.TriangleMesh] = None
+
         self.debug: bool = False
 
     def configurate(self, args):
         self.debug = args.debug
 
-    def auto_rig(self, input_path: str, output_path: str):
-        bones = self.generate_bones(input_path)
-        print(bones)
+    def auto_rig(self, input_path: str, output_path: str) -> Rig:
+        self._mesh = o3d.io.read_triangle_mesh(input_path)
 
-    def generate_bones(self, input_path: str):
+        root_bone = self.generate_bones(input_path)
+        print(root_bone)
+
+    def generate_bones(self, input_path: str) -> Bone:
+        # predict 3d points
         self.body_pix.reset()
         results = self.muke.detect(input_path, views=self.render_views)
+        keypoints = {kp.index: kp for kp in results}
 
         # display bones
         if self.debug:
-            mesh = o3d.io.read_triangle_mesh(input_path)
-            preview.preview_3d_keypoints(mesh, results)
+            preview.preview_3d_keypoints(self._mesh, results)
 
-        print(results)
+        # calculate full bone rig
+        root_bone = self._interpolate_bones(keypoints)
+
+        if self.debug:
+            preview.render_bones(self._mesh, root_bone)
+
+        return root_bone
+
+    def _interpolate_bones(self, keypoints: Dict[int, KeyPoint3]) -> Bone:
+        # helper methods
+        def kp(id: int) -> KeyPoint3:
+            return keypoints[id]
+
+        def p(id: int) -> Vector:
+            return kp(id).predicted_position
+
+        def lerp(id_a: int, id_b: int, t: float) -> Vector:
+            a, b = p(id_a), p(id_b)
+            return _math.interpolate(a, b, t)
+
+        # predict intermediate points
+        hip_center = lerp(pm.LeftHip, pm.RightHip, 0.5)
+        shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
+
+        hip = Bone("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
+        spine1 = Bone("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
+        spine2 = Bone("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
+        spine3 = Bone("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
+
+        # construct skeleton
+        hip.children = [spine1,
+                        Bone("leftHip", p(pm.LeftHip)),
+                        Bone("rightHip", p(pm.RightHip))]
+
+        spine1.children = [spine2]
+        spine2.children = [spine3]
+
+        return hip
