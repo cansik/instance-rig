@@ -10,6 +10,9 @@ def parse_arguments():
     a.add_argument("input", type=str, help="Path to the mesh (*.obj) file.")
     a.add_argument("output", type=str, help="Result file.")
 
+    a.add_argument("--debug", action='store_true',
+                   help="Shows debug frames and information (default: False)")
+
     args = a.parse_args()
 
     args.input = os.path.abspath(args.input)
