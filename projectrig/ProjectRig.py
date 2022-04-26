@@ -75,17 +75,52 @@ class ProjectRig:
         hip_center = lerp(pm.LeftHip, pm.RightHip, 0.5)
         shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
 
+        # create individual bones
         hip = Bone("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
         spine1 = Bone("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
         spine2 = Bone("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
         spine3 = Bone("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
 
+        neck = Bone("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5))
+        head = Bone("head", p(pm.Nose))
+
+        left_shoulder = Bone("leftShoulder", p(pm.LeftShoulder))
+        right_shoulder = Bone("rightShoulder", p(pm.RightShoulder))
+
+        left_elbow = Bone("leftElbow", p(pm.LeftElbow))
+        right_elbow = Bone("rightElbow", p(pm.RightElbow))
+
+        left_wrist = Bone("leftWrist", p(pm.LeftWrist))
+        right_wrist = Bone("rightWrist", p(pm.RightWrist))
+
+        left_hip = Bone("leftHip", p(pm.LeftHip))
+        right_hip = Bone("rightHip", p(pm.RightHip))
+
+        left_knee = Bone("leftKnee", p(pm.LeftKnee))
+        right_knee = Bone("rightKnee", p(pm.RightKnee))
+
+        left_ankle = Bone("leftAnkle", p(pm.LeftAnkle))
+        right_ankle = Bone("rightAnkle", p(pm.RightAnkle))
+
         # construct skeleton
-        hip.children = [spine1,
-                        Bone("leftHip", p(pm.LeftHip)),
-                        Bone("rightHip", p(pm.RightHip))]
+        hip.children = [spine1, left_hip, right_hip]
 
         spine1.children = [spine2]
         spine2.children = [spine3]
+        spine3.children = [neck, left_shoulder, right_shoulder]
+
+        neck.children = [head]
+
+        # arms
+        left_shoulder.children = [left_elbow]
+        left_elbow.children = [left_wrist]
+        right_shoulder.children = [right_elbow]
+        right_elbow.children = [right_wrist]
+
+        # legs
+        left_hip.children = [left_knee]
+        left_knee.children = [left_ankle]
+        right_hip.children = [right_knee]
+        right_knee.children = [right_ankle]
 
         return hip
