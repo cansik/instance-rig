@@ -4,7 +4,7 @@ from setuptools import setup, find_packages
 
 NAME = 'project-rig'
 
-required_packages = find_packages(exclude=[])
+required_packages = find_packages(exclude=["test"])
 
 with open('requirements.txt') as f:
     required = f.read().splitlines()

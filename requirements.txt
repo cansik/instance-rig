@@ -8,3 +8,5 @@ open3d
 opencv-python
 
 numba
+
+pycollada
