@@ -27,7 +27,7 @@ setup(
     long_description_content_type="text/markdown",
     entry_points={
         'console_scripts': [
-          'project-rig = projectrig.__main__:main',
+            'project-rig = projectrig.__main__:main',
         ],
-      },
+    },
 )
