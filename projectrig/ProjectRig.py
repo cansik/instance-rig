@@ -23,7 +23,7 @@ class ProjectRig:
         self.body_pix = BodyPixDetector()
 
         self.muke_config = MukeConfiguration()
-        self.muke = Muke(self.body_pix, resolution=512, display=False, debug=False)
+        self.muke = Muke(self.body_pix, resolution=1200, display=False, debug=False)
 
         self.render_views = [DetectionView("Front", rotation=0),
                              DetectionView("Back", rotation=180)]
@@ -139,6 +139,7 @@ class ProjectRig:
 
     def generate_skin(self) -> int:
         # todo: maybe use texture for a better mapping (or orthogonal rendering)
+
         result = self.body_pix.result
         image = self.body_pix.image
 
@@ -147,22 +148,30 @@ class ProjectRig:
         colored_mask = result.get_colored_part_mask(mask).astype(np.uint8)
 
         if self.debug:
-            cv2.imshow("Body Part Segmentation", colored_mask)
+            cv2.imshow("Part Segmentation", colored_mask)
             cv2.waitKey()
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
 
+        if self.debug:
+            cv2.imshow("Body Part Segmentation", body)
+            cv2.waitKey()
+
         # project vertices (do not depend on uv)
         vertices = np.asarray(self._mesh.vertices)
 
         u = _math.normalize(vertices[:, 0])
-        v = _math.normalize(vertices[:, 1])
+        v = 1.0 - _math.normalize(vertices[:, 1])
 
         uv = np.column_stack([u, v])
 
         if self.debug or True:
             body_colored_mask = _vision.extract_roi(colored_mask, (x, y, xw - x, yh - y), copy=True)
+
+            cv2.imshow("Body Colored Mask", body_colored_mask)
+            cv2.waitKey()
+
             colors = self._create_colors(body_colored_mask, uv)
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
