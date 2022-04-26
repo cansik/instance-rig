@@ -1,4 +1,4 @@
-from typing import Optional, Dict
+from typing import Optional, Dict, Tuple
 
 import cv2
 import numpy as np
@@ -10,7 +10,7 @@ from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
 
 import projectrig._preview as preview
-from projectrig import _math, _vision
+from projectrig import _math, _vision, _io
 from projectrig.BodyPixDetector import BodyPixDetector
 from projectrig.BodyPixPoseMapping import BodyPixPoseMapping as pm
 from projectrig.model import Vector
@@ -41,7 +41,12 @@ class ProjectRig:
         root_joint = self.generate_joints(input_path)
         skin = self.generate_skin()
 
-        return Rig(root_joint)
+        rig = Rig(root_joint)
+
+        collada = _io.triangle_mesh_to_collada("mesh", self._mesh, rig)
+        collada.write(output_path)
+
+        return rig
 
     def generate_joints(self, input_path: str) -> Joint:
         # predict 3d points

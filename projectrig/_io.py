@@ -2,8 +2,12 @@ import numpy as np
 import open3d as o3d
 from collada import Collada, geometry, material, scene, source
 
+from projectrig.model.Rig import Rig
 
-def triangle_mesh_to_collada(name: str, source_mesh: o3d.geometry.TriangleMesh) -> Collada:
+
+def triangle_mesh_to_collada(name: str,
+                             source_mesh: o3d.geometry.TriangleMesh,
+                             rig: Rig) -> Collada:
     mesh = Collada()
 
     # create basic material
