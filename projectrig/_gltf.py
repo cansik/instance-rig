@@ -16,8 +16,18 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     # append basic mesh infos
     _append_mesh(sequence, mesh)
+    mesh_node = gltf.nodes[0]
 
-    # append skeleton and skin
+    # add joint nodes
+    # https://www.khronos.org/files/gltf20-reference-guide.pdf
+    # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_019_SimpleSkin.md
+    # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_020_Skins.md
+
+    # add skin
+    skin = pygltflib.Skin()
+    skin_id = len(gltf.skins)
+    gltf.skins.append(skin)
+    mesh_node.skin = skin_id
 
     return sequence.pack()
 
