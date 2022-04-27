@@ -11,3 +11,4 @@ opencv-python
 numba
 
 pycollada
+volumesh>=1.2.5

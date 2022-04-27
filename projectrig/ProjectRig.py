@@ -11,7 +11,7 @@ from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
 
 import projectrig._preview as preview
-from projectrig import _math, _vision, _io
+from projectrig import _math, _vision, _io, _gltf
 from projectrig.BodyPixDetector import BodyPixDetector
 from projectrig.BodyPixPoseMapping import BodyPixPoseMapping as pm
 from projectrig.model import Vector
@@ -57,8 +57,11 @@ class ProjectRig:
         generic_out_path = os.path.join(os.path.dirname(output_path), os.path.basename(output_path))
         _io.save_object(f"{generic_out_path}.pkl", rig)
 
-        collada = _io.triangle_mesh_to_collada("mesh", self._mesh, rig)
-        collada.write(output_path)
+        # collada = _io.triangle_mesh_to_collada("mesh", self._mesh, rig)
+        # collada.write(output_path)
+
+        gltf = _gltf.export_to_gtlf(self._mesh, rig)
+        gltf.save_binary(output_path)
 
         return rig
 

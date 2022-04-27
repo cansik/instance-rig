@@ -55,12 +55,15 @@ def triangle_mesh_to_collada(name: str,
     geom.primitives.append(triset)
     mesh.geometries.append(geom)
 
+    # materials
     matnode = scene.MaterialNode("materialref", mat, inputs=[])
     geomnode = scene.GeometryNode(geom, [matnode])
     node = scene.Node("node0", children=[geomnode])
 
+    # joints
+
     myscene = scene.Scene("myscene", [node])
     mesh.scenes.append(myscene)
     mesh.scene = myscene
-
     return mesh
+
