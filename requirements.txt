@@ -1,6 +1,7 @@
 --find-links https://github.com/cansik/data-storage/releases/tag/packages
 
 muke
+rich
 
 tf-bodypix[tf, tfjs]
 

@@ -1,4 +1,5 @@
-from typing import Optional, Dict, Tuple
+import os.path
+from typing import Optional, Dict, Tuple, Callable
 
 import cv2
 import numpy as np
@@ -30,18 +31,31 @@ class ProjectRig:
 
         self._mesh: Optional[o3d.geometry.TriangleMesh] = None
 
+        self.on_progress: Optional[Callable[[str], None]] = None
+
         self.debug: bool = False
 
     def configurate(self, args):
         self.debug = args.debug
 
+    def _update_progress(self, step_name: str):
+        if self.on_progress is not None:
+            self.on_progress(step_name)
+
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._mesh = o3d.io.read_triangle_mesh(input_path)
 
+        self._update_progress("generating joints")
         root_joint = self.generate_joints(input_path)
+
+        self._update_progress("generating skin")
         skin = self.generate_skin()
 
+        self._update_progress("writing mesh")
         rig = Rig(root_joint)
+
+        generic_out_path = os.path.join(os.path.dirname(output_path), os.path.basename(output_path))
+        _io.save_object(f"{generic_out_path}.pkl", rig)
 
         collada = _io.triangle_mesh_to_collada("mesh", self._mesh, rig)
         collada.write(output_path)
@@ -171,7 +185,7 @@ class ProjectRig:
 
         uv = np.column_stack([u, v])
 
-        if self.debug or True:
+        if self.debug:
             body_colored_mask = _vision.extract_roi(colored_mask, (x, y, xw - x, yh - y), copy=True)
 
             cv2.imshow("Body Colored Mask", body_colored_mask)
