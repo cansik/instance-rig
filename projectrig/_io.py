@@ -1,8 +1,21 @@
+import pickle
+from typing import Any
+
 import numpy as np
 import open3d as o3d
 from collada import Collada, geometry, material, scene, source
 
 from projectrig.model.Rig import Rig
+
+
+def save_object(file_path: str, obj: Any):
+    with open(file_path, "wb") as file:
+        pickle.dump(obj, file)
+
+
+def load_object(file_path: str) -> Any:
+    with open(file_path, "rb") as file:
+        return pickle.load(file)
 
 
 def triangle_mesh_to_collada(name: str,
@@ -42,12 +55,15 @@ def triangle_mesh_to_collada(name: str,
     geom.primitives.append(triset)
     mesh.geometries.append(geom)
 
+    # materials
     matnode = scene.MaterialNode("materialref", mat, inputs=[])
     geomnode = scene.GeometryNode(geom, [matnode])
     node = scene.Node("node0", children=[geomnode])
 
+    # joints
+
     myscene = scene.Scene("myscene", [node])
     mesh.scenes.append(myscene)
     mesh.scene = myscene
-
     return mesh
+

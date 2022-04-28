@@ -1,14 +1,9 @@
 --find-links https://github.com/cansik/data-storage/releases/tag/packages
 
-# bodypix 
-tensorflow-macos; platform_system == "Darwin"
-tensorflow-metal; platform_system == "Darwin"
-tf-bodypix[tfjs]; platform_system == "Darwin"
-
-tf-bodypix[tf, tfjs]; platform_system != "Darwin"
-
-# other packages
 muke
+rich
+
+tf-bodypix[tf, tfjs]
 
 open3d
 opencv-python
@@ -16,3 +11,4 @@ opencv-python
 numba
 
 pycollada
+volumesh>=1.2.5
