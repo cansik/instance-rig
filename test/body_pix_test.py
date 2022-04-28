@@ -1,0 +1,16 @@
+import cv2
+
+from projectrig.BodyPixDetector import BodyPixDetector
+
+image = cv2.imread("media/human.jpg")
+
+detector = BodyPixDetector()
+result = detector.detect(image)
+
+h, w = image.shape[:2]
+for kp in result:
+    x, y = round(w * kp.x), round(h * kp.y)
+    cv2.drawMarker(image, (x, y), (0, 255, 0), cv2.MARKER_CROSS, 15, 1)
+
+cv2.imshow("BodyPix Test", image)
+cv2.waitKey()
