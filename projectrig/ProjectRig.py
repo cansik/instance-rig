@@ -187,11 +187,15 @@ class ProjectRig:
             ry = 0
             rz = 0
 
-            rx = 90 - _math.angle_between_points(parent.world_position, joint.world_position, right, 0)  # right (red)
+            rx = 360 - (90 - _math.angle_between_points(parent.world_position, joint.world_position, right, 0))  # right (red)
             # ry = 90 - _math.angle_between_points(parent.world_position, joint.world_position, up, 0)  # up (green)
             rz = 90 - _math.angle_between_points(parent.world_position, joint.world_position, forward, 0)  # forward (blue)
 
-            joint.world_rotation = np.array([rx, ry, rz], dtype=float)
+            if len(parent.children) == 1:
+                parent.world_rotation = np.array([rx, ry, rz], dtype=float)
+
+            if len(joint.children) == 0:
+                joint.world_rotation = np.array([rx, ry, rz], dtype=float)
 
         for child in joint.children:
             self._calculate_global_rotation(right, forward, up, child)
