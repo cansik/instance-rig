@@ -109,6 +109,9 @@ class ProjectRig:
         left_upper_arm_angle = 2 * np.pi - angle_for_section(skeleton_up, pm.LeftShoulder, pm.LeftElbow)
         right_upper_arm_angle = np.pi - angle_for_section(skeleton_up, pm.RightShoulder, pm.RightElbow)
 
+        left_upper_arm_angle = 0
+        right_upper_arm_angle = 0
+
         # create individual joints
         hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
         spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
@@ -137,25 +140,25 @@ class ProjectRig:
         right_ankle = Joint("rightAnkle", p(pm.RightAnkle))
 
         # construct skeleton
-        hip.children = [spine1, left_hip, right_hip]
+        hip.add_child(spine1, left_hip, right_hip)
 
-        spine1.children = [spine2]
-        spine2.children = [spine3]
-        spine3.children = [neck, left_shoulder, right_shoulder]
+        spine1.add_child(spine2)
+        spine2.add_child(spine3)
+        spine3.add_child(neck, left_shoulder, right_shoulder)
 
-        neck.children = [head]
+        neck.add_child(head)
 
         # arms
-        left_shoulder.children = [left_elbow]
-        left_elbow.children = [left_wrist]
-        right_shoulder.children = [right_elbow]
-        right_elbow.children = [right_wrist]
+        left_shoulder.add_child(left_elbow)
+        left_elbow.add_child(left_wrist)
+        right_shoulder.add_child(right_elbow)
+        right_elbow.add_child(right_wrist)
 
         # legs
-        left_hip.children = [left_knee]
-        left_knee.children = [left_ankle]
-        right_hip.children = [right_knee]
-        right_knee.children = [right_ankle]
+        left_hip.add_child(left_knee)
+        left_knee.add_child(left_ankle)
+        right_hip.add_child(right_knee)
+        right_knee.add_child(right_ankle)
 
         return hip
 

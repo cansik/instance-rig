@@ -13,21 +13,23 @@ from projectrig.model.Rig import Rig
 MESH_NAME = "mesh"
 
 
-def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]:
+def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, parent_position: np.ndarray) -> Tuple[int, List[int]]:
     child_ids: List[int] = []
     node_ids = []
 
+    relative_position = joint.world_position - parent_position
+
     for child in joint.children:
-        child_id, joint_node_ids = _append_joints(gltf, child)
+        child_id, joint_node_ids = _append_joints(gltf, child, joint.world_position)
 
         child_ids.append(child_id)
         node_ids += joint_node_ids
 
-    rx, ry, rz = joint.rotation
+    rx, ry, rz = joint.world_rotation
 
     node = pygltflib.Node(name=joint.name,
                           children=child_ids,
-                          translation=list(joint.position),
+                          translation=list(relative_position),
                           rotation=_math.get_quaternion_from_euler(rx, ry, rz),
                           scale=[1.0, 1.0, 1.0])
     node_id = len(gltf.nodes)
@@ -47,7 +49,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     mesh_node = gltf.nodes[1]
 
     # add joint nodes
-    root_joint_id, joint_ids = _append_joints(gltf, rig.root_joint)
+    root_joint_id, joint_ids = _append_joints(gltf, rig.root_joint, np.array([0.0, 0.0, 0.0]))
     mesh_node.children = [root_joint_id]
 
     # https://www.khronos.org/files/gltf20-reference-guide.pdf
@@ -56,7 +58,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     # add skin
     skin = pygltflib.Skin(
-        name="MainSkin",
+        name="ProjectRigSkin",
         joints=joint_ids
     )
     skin_id = len(gltf.skins)

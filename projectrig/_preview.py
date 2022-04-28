@@ -61,14 +61,14 @@ def render_joints(mesh: o3d.geometry.TriangleMesh,
 
     for joint in root_joint:
         joint_marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.1)
-        joint_marker.translate(joint.position)
-        R = joint_marker.get_rotation_matrix_from_xyz(joint.rotation)
-        joint_marker.rotate(R, center=joint.position)
+        joint_marker.translate(joint.world_position)
+        R = joint_marker.get_rotation_matrix_from_xyz(joint.world_rotation)
+        joint_marker.rotate(R, center=joint.world_position)
         meshes.append(joint_marker)
 
         # render bones
         for child in joint.children:
-            meshes.append(draw_cone(joint.position, child.position, color=[1.0, 0.2, 0.2]))
+            meshes.append(draw_cone(joint.world_position, child.world_position, color=[1.0, 0.2, 0.2]))
 
     for marker_position in markers:
         marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=.025)
