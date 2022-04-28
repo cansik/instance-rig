@@ -26,6 +26,13 @@ def dot_product_angle(v1: Vector, v2: Vector) -> float:
     return 0
 
 
+def angle_between_points(a: Vector, b: Vector, axis: Vector, axis_id: int) -> float:
+    v = b - a
+    angle = dot_product_angle(axis, v)
+
+    return angle
+
+
 def normalize(data: np.ndarray) -> np.ndarray:
     low, high = min(data), max(data)
 
