@@ -10,6 +10,14 @@
 pip install project-rig
 ```
 
+### Mac Apple Silicon (M1)
+On M1 you may need HDF5 as well:
+
+```
+brew install hdf5
+export HDF5_DIR="$(brew --prefix hdf5)"
+```
+
 ## Usage
 
 ```
