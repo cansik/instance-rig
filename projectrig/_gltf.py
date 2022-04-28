@@ -24,6 +24,16 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]
         relative_position -= np.array(joint.parent.world_position, dtype=float)
         relative_rotation -= np.array(joint.parent.world_rotation, dtype=float)
 
+        if len(joint.parent.children) == 1:
+            # only apply relative distance
+            d = _math.distance(joint.parent.world_position, joint.world_position)
+
+            # check if up or down
+            if joint.parent.world_position[1] > joint.world_position[1]:
+                d = -d
+
+            relative_position = np.array([0, d, 0], dtype=float)
+
     for child in joint.children:
         child_id, joint_node_ids = _append_joints(gltf, child)
 

@@ -14,7 +14,7 @@ def interpolate(a: Vector, b: Vector, t: float) -> Vector:
 
 
 def distance(a: Vector, b: Vector) -> Vector:
-    return np.linalg.norm(np.asarray(a) - np.asarray(b), axis=1)
+    return np.linalg.norm(np.asarray(a) - np.asarray(b), axis=0)
 
 
 def dot_product_angle(v1: Vector, v2: Vector) -> float:
