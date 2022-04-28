@@ -1,5 +1,5 @@
 import os.path
-from typing import Optional, Dict, Tuple, Callable
+from typing import Optional, Dict, Callable
 
 import cv2
 import numpy as np
@@ -87,7 +87,7 @@ class ProjectRig:
         # calculate full skeleton rig
         root_joint = self._interpolate_joints(keypoints)
 
-        if self.debug:
+        if self.debug or True:
             preview.render_joints(self._mesh, root_joint)
 
         return root_joint
@@ -104,8 +104,8 @@ class ProjectRig:
             a, b = p(id_a), p(id_b)
             return _math.interpolate(a, b, t)
 
-        def angle_for_section(reference: Vector, id_a: int, id_b: int) -> float:
-            a, b = p(id_a), p(id_b)
+        def angle_for_section(reference: Vector, id_from: int, id_to: int) -> float:
+            a, b = p(id_to), p(id_from)
             v = b - a
             return _math.dot_product_angle(reference, v)
 
@@ -113,12 +113,15 @@ class ProjectRig:
         hip_center = lerp(pm.LeftHip, pm.RightHip, 0.5)
         shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
 
-        # calculate arm rotation
-        skeleton_up = np.array([0, -1, 0])  # hip_center - shoulder_center  # 0, 1, 0
-        skeleton_front = np.array([1, 0, 0])  # 1, 0, 0
+        # calculate global directions
+        skeleton_up = np.array([0, 1, 0])  # todo: maybe use shoulder_center - hip_center
+        skeleton_forward = np.array([1, 0, 0])
+        skeleton_right = np.array([0, 0, 1])
 
+        # calculate arm rotation as example
         left_upper_arm_angle = angle_for_section(skeleton_up, pm.LeftShoulder, pm.LeftElbow)
         right_upper_arm_angle = 360 - angle_for_section(skeleton_up, pm.RightShoulder, pm.RightElbow)
+        right_lower_arm_angle = 360 - angle_for_section(skeleton_up, pm.RightElbow, pm.RightWrist)
 
         # left_upper_arm_angle = 0
         # right_upper_arm_angle = 0
@@ -136,10 +139,10 @@ class ProjectRig:
         right_shoulder = Joint("rightShoulder", p(pm.RightShoulder), rotation=(0, 0, right_upper_arm_angle))
 
         left_elbow = Joint("leftElbow", p(pm.LeftElbow))
-        right_elbow = Joint("rightElbow", p(pm.RightElbow))
+        right_elbow = Joint("rightElbow", p(pm.RightElbow), rotation=(0, 0, right_lower_arm_angle))
 
         left_wrist = Joint("leftWrist", p(pm.LeftWrist))
-        right_wrist = Joint("rightWrist", p(pm.RightWrist))
+        right_wrist = Joint("rightWrist", p(pm.RightWrist), rotation=(0, 0, right_lower_arm_angle))
 
         left_hip = Joint("leftHip", p(pm.LeftHip))
         right_hip = Joint("rightHip", p(pm.RightHip))
@@ -171,7 +174,18 @@ class ProjectRig:
         right_hip.add_child(right_knee)
         right_knee.add_child(right_ankle)
 
+        # calculate rotations
+        # self._calculate_global_rotation()
+
         return hip
+
+    def _calculate_global_rotation(self, right: np.ndarray, forward: np.ndarray, up: np.ndarray, joint: Joint):
+        parent = joint.parent
+        if parent is not None:
+            pass
+
+        for child in joint.children:
+            self._calculate_global_rotation(right, forward, up, child)
 
     def generate_skin(self) -> int:
         # todo: maybe use texture for a better mapping (or orthogonal rendering)

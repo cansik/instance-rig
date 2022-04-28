@@ -13,19 +13,24 @@ from projectrig.model.Rig import Rig
 MESH_NAME = "mesh"
 
 
-def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, parent_position: np.ndarray) -> Tuple[int, List[int]]:
+def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]:
     child_ids: List[int] = []
     node_ids = []
 
-    relative_position = joint.world_position - parent_position
+    relative_position = np.array(joint.world_position, dtype=float)
+    relative_rotation = np.array(joint.world_rotation, dtype=float)
+
+    if joint.parent is not None:
+        relative_position -= np.array(joint.parent.world_position, dtype=float)
+        relative_rotation -= np.array(joint.parent.world_rotation, dtype=float)
 
     for child in joint.children:
-        child_id, joint_node_ids = _append_joints(gltf, child, joint.world_position)
+        child_id, joint_node_ids = _append_joints(gltf, child)
 
         child_ids.append(child_id)
         node_ids += joint_node_ids
 
-    rx, ry, rz = np.radians(joint.world_rotation)
+    rx, ry, rz = np.radians(relative_rotation)
 
     node = pygltflib.Node(name=joint.name,
                           children=child_ids,
@@ -49,7 +54,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     mesh_node = gltf.nodes[1]
 
     # add joint nodes
-    root_joint_id, joint_ids = _append_joints(gltf, rig.root_joint, np.array([0.0, 0.0, 0.0]))
+    root_joint_id, joint_ids = _append_joints(gltf, rig.root_joint)
     mesh_node.children = [root_joint_id]
 
     # https://www.khronos.org/files/gltf20-reference-guide.pdf
