@@ -54,7 +54,7 @@ class ProjectRig:
         self._update_progress("writing mesh")
         rig = Rig(root_joint)
 
-        generic_out_path = os.path.join(os.path.dirname(output_path), os.path.basename(output_path))
+        generic_out_path = os.path.splitext(output_path)[0]
         _io.save_object(f"{generic_out_path}.pkl", rig)
 
         # collada = _io.triangle_mesh_to_collada("mesh", self._mesh, rig)

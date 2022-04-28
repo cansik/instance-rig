@@ -1,12 +1,40 @@
+from typing import List, Tuple
+
 import numpy as np
 import open3d as o3d
 import pygltflib
 from volumesh import Volumesh
 from volumesh.GLTFMeshSequence import GLTFMeshSequence
 
+from projectrig import _math
+from projectrig.model.Joint import Joint
 from projectrig.model.Rig import Rig
 
 MESH_NAME = "mesh"
+
+
+def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]:
+    child_ids: List[int] = []
+    node_ids = []
+
+    for child in joint.children:
+        child_id, joint_node_ids = _append_joints(gltf, child)
+
+        child_ids.append(child_id)
+        node_ids += joint_node_ids
+
+    rx, ry, rz = joint.rotation
+
+    node = pygltflib.Node(name=joint.name,
+                          children=child_ids,
+                          translation=list(joint.position),
+                          rotation=_math.get_quaternion_from_euler(rx, ry, rz),
+                          scale=[1.0, 1.0, 1.0])
+    node_id = len(gltf.nodes)
+    gltf.nodes.append(node)
+
+    node_ids.append(node_id)
+    return node_id, node_ids
 
 
 def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
@@ -16,15 +44,21 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     # append basic mesh infos
     _append_mesh(sequence, mesh)
-    mesh_node = gltf.nodes[0]
+    mesh_node = gltf.nodes[1]
 
     # add joint nodes
+    root_joint_id, joint_ids = _append_joints(gltf, rig.root_joint)
+    mesh_node.children = [root_joint_id]
+
     # https://www.khronos.org/files/gltf20-reference-guide.pdf
     # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_019_SimpleSkin.md
     # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_020_Skins.md
 
     # add skin
-    skin = pygltflib.Skin()
+    skin = pygltflib.Skin(
+        name="MainSkin",
+        joints=joint_ids
+    )
     skin_id = len(gltf.skins)
     gltf.skins.append(skin)
     mesh_node.skin = skin_id
