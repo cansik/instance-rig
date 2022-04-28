@@ -49,7 +49,8 @@ class ProjectRig:
         root_joint = self.generate_joints(input_path)
 
         self._update_progress("generating skin")
-        skin = self.generate_skin()
+        # todo: add again after bone testing works
+        # skin = self.generate_skin()
 
         self._update_progress("writing mesh")
         rig = Rig(root_joint)
@@ -68,7 +69,15 @@ class ProjectRig:
     def generate_joints(self, input_path: str) -> Joint:
         # predict 3d points
         self.body_pix.reset()
-        results = self.muke.detect(input_path, views=self.render_views)
+
+        # todo: remove later in production
+        results_file = "results.pkl"
+        if not os.path.exists(results_file):
+            results = self.muke.detect(input_path, views=self.render_views)
+            _io.save_object(results_file, results)
+        else:
+            results = _io.load_object(results_file)
+
         keypoints = {kp.index: kp for kp in results}
 
         # display joints
@@ -105,12 +114,14 @@ class ProjectRig:
         shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
 
         # calculate arm rotation
-        skeleton_up = hip_center - shoulder_center
-        left_upper_arm_angle = 2 * np.pi - angle_for_section(skeleton_up, pm.LeftShoulder, pm.LeftElbow)
-        right_upper_arm_angle = np.pi - angle_for_section(skeleton_up, pm.RightShoulder, pm.RightElbow)
+        skeleton_up = np.array([0, -1, 0])  # hip_center - shoulder_center  # 0, 1, 0
+        skeleton_front = np.array([1, 0, 0])  # 1, 0, 0
 
-        left_upper_arm_angle = 0
-        right_upper_arm_angle = 0
+        left_upper_arm_angle = angle_for_section(skeleton_up, pm.LeftShoulder, pm.LeftElbow)
+        right_upper_arm_angle = 360 - angle_for_section(skeleton_up, pm.RightShoulder, pm.RightElbow)
+
+        # left_upper_arm_angle = 0
+        # right_upper_arm_angle = 0
 
         # create individual joints
         hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
@@ -216,4 +227,3 @@ class ProjectRig:
             colors[i] = color_map[y, x] / 255.0
 
         return colors
-

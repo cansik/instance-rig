@@ -132,3 +132,4 @@ dmypy.json
 venv*
 media
 .DS_Store
+*.pkl

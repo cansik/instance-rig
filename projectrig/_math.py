@@ -22,7 +22,7 @@ def dot_product_angle(v1: Vector, v2: Vector) -> float:
         vector_dot_product = np.dot(v1, v2)
         arccos = np.arccos(vector_dot_product / (np.linalg.norm(v1) * np.linalg.norm(v2)))
         angle = np.degrees(arccos)
-        return angle
+        return float(angle)
     return 0
 
 

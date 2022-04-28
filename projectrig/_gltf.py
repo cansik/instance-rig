@@ -25,7 +25,7 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, parent_position: np.ndar
         child_ids.append(child_id)
         node_ids += joint_node_ids
 
-    rx, ry, rz = joint.world_rotation
+    rx, ry, rz = np.radians(joint.world_rotation)
 
     node = pygltflib.Node(name=joint.name,
                           children=child_ids,
