@@ -1,13 +1,9 @@
 --find-links https://github.com/cansik/data-storage/releases/tag/packages
 
-muke
+muke>=0.1.1
 rich
 
 # bodypix
-tensorflow-macos; platform_system == "Darwin"
-tensorflow-metal; platform_system == "Darwin"
-tf-bodypix[tfjs]; platform_system == "Darwin"
-
 tf-bodypix[tf, tfjs]; platform_system != "Darwin"
 
 open3d

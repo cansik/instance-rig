@@ -18,6 +18,16 @@ brew install hdf5
 export HDF5_DIR="$(brew --prefix hdf5)"
 ```
 
+And install tensorflow-js and bodypix like this:
+
+```
+pip install tensorflow-macos tensorflow-metal
+pip install six>=1.12.0,<2 tensorflow_hub
+pip install tensorflowjs --no-deps
+pip install tfjs-graph-converter --no-deps
+pip install tf-bodypix --no-deps
+```
+
 ## Usage
 
 ```
