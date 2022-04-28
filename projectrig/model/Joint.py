@@ -1,10 +1,14 @@
 from typing import List, Optional, Tuple
 
+import numpy as np
+
 from projectrig.model import Vector
 
 
 class Joint:
-    def __init__(self, name: str, position: Vector = (0, 0, 0), rotation: Vector = (0, 0, 0)):
+    def __init__(self, name: str,
+                 position: Vector = np.array([0, 0, 0], dtype=float),
+                 rotation: Vector = np.array([0, 0, 0], dtype=float)):
         self.name = name
         self.world_position = position
         self.world_rotation = rotation

@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 
 from projectrig.model import Vector
@@ -29,7 +31,6 @@ def dot_product_angle(v1: Vector, v2: Vector) -> float:
 def angle_between_points(a: Vector, b: Vector, axis: Vector, axis_id: int) -> float:
     v = b - a
     angle = dot_product_angle(axis, v)
-
     return angle
 
 
