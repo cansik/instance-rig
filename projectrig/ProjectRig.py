@@ -24,7 +24,7 @@ class ProjectRig:
         self.body_pix = BodyPixDetector()
 
         self.muke_config = MukeConfiguration()
-        self.muke = Muke(self.body_pix, resolution=1200, display=False, debug=False)
+        self.muke = Muke(self.body_pix, resolution=720, display=False, debug=False)
 
         self.render_views = [DetectionView("Front", rotation=0),
                              DetectionView("Back", rotation=180)]
