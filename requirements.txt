@@ -3,7 +3,12 @@
 muke
 rich
 
-tf-bodypix[tf, tfjs]
+# bodypix
+tensorflow-macos; platform_system == "Darwin"
+tensorflow-metal; platform_system == "Darwin"
+tf-bodypix[tfjs]; platform_system == "Darwin"
+
+tf-bodypix[tf, tfjs]; platform_system != "Darwin"
 
 open3d
 opencv-python
