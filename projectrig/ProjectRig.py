@@ -14,7 +14,7 @@ from tf_bodypix.model import BodyPixResultWrapper
 import projectrig._preview as preview
 from projectrig import _math, _vision, _io, _gltf
 from projectrig.BodyPixDetector import BodyPixDetector
-from projectrig.BodyPixPoseMapping import BodyPixPoseMapping as pm
+from projectrig.BodyPixMapping import BodyPixPoseMapping as pm
 from projectrig.model import Vector
 from projectrig.model.Joint import Joint
 from projectrig.model.Rig import Rig
