@@ -64,10 +64,10 @@ class ProjectRig:
         root_joint = self.generate_joints(input_path)
 
         self._update_progress("generating skin")
-        skin = self.generate_skin(root_joint)
+        joint_ids, weights = self.generate_skin(root_joint)
 
         self._update_progress("writing mesh")
-        rig = Rig(root_joint)
+        rig = Rig(root_joint, joint_ids, weights)
 
         _io.save_object(f"{self._generic_out_path}.pkl", rig)
 
@@ -75,7 +75,8 @@ class ProjectRig:
         # collada.write(output_path)
 
         gltf = _gltf.export_to_gtlf(self._mesh, rig)
-        gltf.save_binary(output_path)
+        gltf.save_json(f"{self._generic_out_path}.gltf")
+        # gltf.save_binary(output_path)
 
         return rig
 
@@ -205,7 +206,7 @@ class ProjectRig:
         for child in joint.children:
             self._calculate_world_rotation(right, forward, up, child)
 
-    def generate_skin(self, root_joint: Joint) -> int:
+    def generate_skin(self, root_joint: Joint) -> Tuple[np.ndarray, np.ndarray]:
         # todo: maybe use texture for a better mapping (or orthogonal rendering)
 
         seg_result_pkl_file = f"{self._generic_out_path}{_SEG_RESULT_PKL_PATH}"
@@ -265,7 +266,7 @@ class ProjectRig:
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
 
-        return 0
+        return joint_ids, weights
 
     @staticmethod
     def _generate_joint_map(joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
@@ -295,7 +296,7 @@ class ProjectRig:
     @staticmethod
     @jit(nopython=True)
     def _create_skin_weights(joint_maps: np.ndarray, uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        joints_per_vertex = 3
+        joints_per_vertex = 4
         vertex_count = len(uv)
 
         joint_ids = np.zeros(shape=(vertex_count, joints_per_vertex), dtype=np.uint8)

@@ -62,7 +62,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     # add joint nodes to keep node-id the same as in skin weights (with delta)
     joint_nodes: Dict[Joint, pygltflib.Node] = {}
-    joint_id_offset = len(gltf.nodes)
+    joint_id_offset = len(gltf.nodes)  # this is used to offset the id array in the joint-id-per-vertex list
     joint_ids = []
     for joint in list(rig.root_joint):
         node = pygltflib.Node(name=joint.name)
@@ -89,6 +89,17 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     skin_id = len(gltf.skins)
     gltf.skins.append(skin)
     mesh_node.skin = skin_id
+
+    # add joint_ids and weights
+    attributes = gltf.meshes[0].primitives[0].attributes
+
+    gltf_joint_ids = np.uint32(rig.joint_ids + joint_id_offset)
+    attributes.JOINTS_0 = len(gltf.accessors)
+    sequence._add_vector_data(gltf_joint_ids, component_type=pygltflib.UNSIGNED_INT, type=pygltflib.VEC3)
+
+    gltf_joint_weights = np.float32(rig.weights)
+    attributes.WEIGHTS_0 = len(gltf.accessors)
+    sequence._add_vector_data(gltf_joint_weights, component_type=pygltflib.FLOAT, type=pygltflib.VEC3)
 
     return sequence.pack()
 
