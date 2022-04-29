@@ -24,15 +24,15 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]
         relative_position -= np.array(joint.parent.world_position, dtype=float)
         relative_rotation -= np.array(joint.parent.world_rotation, dtype=float)
 
-        if joint.parent.is_link:
-            # only apply relative distance
-            d = _math.distance(joint.parent.world_position, joint.world_position)
-
-            # check if up or down
-            if joint.parent.world_position[1] > joint.world_position[1]:
-                d = -d
-
-            relative_position = np.array([0, d, 0], dtype=float)
+        # if joint.parent.is_link:
+        #     # only apply relative distance
+        #     d = _math.distance(joint.parent.world_position, joint.world_position)
+        #
+        #     # check if up or down
+        #     if joint.parent.world_position[1] > joint.world_position[1]:
+        #         d = -d
+        #
+        #     relative_position = np.array([0, d, 0], dtype=float)
 
     for child in joint.children:
         child_id, joint_node_ids = _append_joints(gltf, child)
@@ -40,7 +40,9 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]
         child_ids.append(child_id)
         node_ids += joint_node_ids
 
-    rx, ry, rz = np.radians(relative_rotation)
+    # skip rotation for now => Blender import with Fortune Setting
+    # todo: correctly rotate bones to be compatible with all tools
+    rx, ry, rz = 0, 0, 0  # np.radians(relative_rotation)
 
     node = pygltflib.Node(name=joint.name,
                           children=child_ids,

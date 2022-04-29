@@ -176,11 +176,11 @@ class ProjectRig:
         skeleton_forward = np.array([1, 0, 0])
         skeleton_up = np.array([0, 1, 0])  # todo: maybe use: shoulder_center - hip_center
 
-        self._calculate_global_rotation(skeleton_right, skeleton_forward, skeleton_up, hip)
+        self._calculate_world_rotation(skeleton_right, skeleton_forward, skeleton_up, hip)
 
         return hip
 
-    def _calculate_global_rotation(self, right: np.ndarray, forward: np.ndarray, up: np.ndarray, joint: Joint):
+    def _calculate_world_rotation(self, right: np.ndarray, forward: np.ndarray, up: np.ndarray, joint: Joint):
         parent = joint.parent
         if parent is not None:
             rx = 0
@@ -198,7 +198,7 @@ class ProjectRig:
                 joint.world_rotation = np.array([rx, ry, rz], dtype=float)
 
         for child in joint.children:
-            self._calculate_global_rotation(right, forward, up, child)
+            self._calculate_world_rotation(right, forward, up, child)
 
     def generate_skin(self) -> int:
         # todo: maybe use texture for a better mapping (or orthogonal rendering)
