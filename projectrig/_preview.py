@@ -8,11 +8,11 @@ from projectrig.model import Vector
 from projectrig.model.Joint import Joint
 
 
-def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9]):
+def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9], radius=0.007):
     """
     Copyright by rig-net https://github.com/zhan-xu/RigNet/blob/master/utils/vis_utils.py
     """
-    cone = o3d.geometry.TriangleMesh.create_cone(radius=0.007,
+    cone = o3d.geometry.TriangleMesh.create_cone(radius=radius,
                                                  height=np.linalg.norm(top_position - bottom_center) + 1e-6)
     line1 = np.array([0.0, 0.0, 1.0])
     line2 = (top_position - bottom_center) / (np.linalg.norm(top_position - bottom_center) + 1e-6)
@@ -68,7 +68,7 @@ def render_joints(mesh: o3d.geometry.TriangleMesh,
 
         # render bones
         for child in joint.children:
-            meshes.append(draw_cone(joint.world_position, child.world_position, color=[1.0, 0.2, 0.2]))
+            meshes.append(draw_cone(joint.world_position, child.world_position, color=[1.0, 0.2, 0.2], radius=0.02))
 
     for marker_position in markers:
         marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=.025)
