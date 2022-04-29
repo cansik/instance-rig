@@ -253,7 +253,7 @@ class ProjectRig:
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
 
-        # create separate part maps
+        # create separate part maps - important: list index is relevant later for exports
         joint_maps = np.stack([self._generate_joint_map(j, body_part_map) for j in list(root_joint)])
 
         # create weight painting

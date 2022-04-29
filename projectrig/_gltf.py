@@ -1,4 +1,4 @@
-from typing import List, Tuple
+from typing import List, Dict
 
 import numpy as np
 import open3d as o3d
@@ -13,9 +13,8 @@ from projectrig.model.Rig import Rig
 MESH_NAME = "mesh"
 
 
-def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]:
+def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint, pygltflib.Node]) -> int:
     child_ids: List[int] = []
-    node_ids = []
 
     relative_position = np.array(joint.world_position, dtype=float)
     relative_rotation = np.array(joint.world_rotation, dtype=float)
@@ -35,25 +34,21 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint) -> Tuple[int, List[int]]
         #     relative_position = np.array([0, d, 0], dtype=float)
 
     for child in joint.children:
-        child_id, joint_node_ids = _append_joints(gltf, child)
-
+        child_id = _append_joints(gltf, child, joint_nodes)
         child_ids.append(child_id)
-        node_ids += joint_node_ids
 
     # skip rotation for now => Blender import with Fortune Setting
     # todo: correctly rotate bones to be compatible with all tools
     rx, ry, rz = 0, 0, 0  # np.radians(relative_rotation)
 
-    node = pygltflib.Node(name=joint.name,
-                          children=child_ids,
-                          translation=list(relative_position),
-                          rotation=_math.get_quaternion_from_euler(rx, ry, rz),
-                          scale=[1.0, 1.0, 1.0])
-    node_id = len(gltf.nodes)
-    gltf.nodes.append(node)
+    node = joint_nodes[joint]
+    node.children = child_ids
+    node.translation = list(relative_position)
+    node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
+    node.scale = [1.0, 1.0, 1.0]
 
-    node_ids.append(node_id)
-    return node_id, node_ids
+    node_id = gltf.nodes.index(node)
+    return node_id
 
 
 def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
@@ -65,8 +60,21 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     _append_mesh(sequence, mesh)
     mesh_node = gltf.nodes[1]
 
-    # add joint nodes
-    root_joint_id, joint_ids = _append_joints(gltf, rig.root_joint)
+    # add joint nodes to keep node-id the same as in skin weights (with delta)
+    joint_nodes: Dict[Joint, pygltflib.Node] = {}
+    joint_id_offset = len(gltf.nodes)
+    joint_ids = []
+    for joint in list(rig.root_joint):
+        node = pygltflib.Node(name=joint.name)
+
+        node_id = len(gltf.nodes)
+        joint_ids.append(node_id)
+        gltf.nodes.append(node)
+
+        joint_nodes[joint] = node
+
+    # update joint nodes
+    root_joint_id = _append_joints(gltf, rig.root_joint, joint_nodes)
     mesh_node.children = [root_joint_id]
 
     # https://www.khronos.org/files/gltf20-reference-guide.pdf
