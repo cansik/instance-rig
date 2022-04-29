@@ -15,6 +15,7 @@ import projectrig._preview as preview
 from projectrig import _math, _vision, _io, _gltf
 from projectrig.BodyPixDetector import BodyPixDetector
 from projectrig.BodyPixMapping import BodyPixPoseMapping as pm
+from projectrig.BodyPixMapping import BodyPixPartMapping as pa
 from projectrig.model import Vector
 from projectrig.model.Joint import Joint
 from projectrig.model.Rig import Rig
@@ -122,26 +123,29 @@ class ProjectRig:
         spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
         spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
 
-        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5))
+        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5),
+                     body_parts=[pa.RightFace, pa.LeftFace])
         head = Joint("head", p(pm.Nose))
 
-        left_shoulder = Joint("leftShoulder", p(pm.LeftShoulder))
-        right_shoulder = Joint("rightShoulder", p(pm.RightShoulder))
+        left_shoulder = Joint("leftShoulder", p(pm.LeftShoulder),
+                              body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack])
+        right_shoulder = Joint("rightShoulder", p(pm.RightShoulder),
+                               body_parts=[pa.RightUpperArmFront, pa.RightUpperArmBack])
 
-        left_elbow = Joint("leftElbow", p(pm.LeftElbow))
-        right_elbow = Joint("rightElbow", p(pm.RightElbow))
+        left_elbow = Joint("leftElbow", p(pm.LeftElbow), body_parts=[pa.LeftLowerArmFront, pa.LeftLowerArmBack])
+        right_elbow = Joint("rightElbow", p(pm.RightElbow), body_parts=[pa.RightLowerArmFront, pa.RightLowerArmBack])
 
-        left_wrist = Joint("leftWrist", p(pm.LeftWrist))
-        right_wrist = Joint("rightWrist", p(pm.RightWrist))
+        left_wrist = Joint("leftWrist", p(pm.LeftWrist), body_parts=[pa.LeftHand])
+        right_wrist = Joint("rightWrist", p(pm.RightWrist), body_parts=[pa.RightHand])
 
-        left_hip = Joint("leftHip", p(pm.LeftHip))
-        right_hip = Joint("rightHip", p(pm.RightHip))
+        left_hip = Joint("leftHip", p(pm.LeftHip), body_parts=[pa.LeftUpperLegFront, pa.LeftUpperLegBack])
+        right_hip = Joint("rightHip", p(pm.RightHip), body_parts=[pa.RightUpperLegFront, pa.RightUpperLegBack])
 
-        left_knee = Joint("leftKnee", p(pm.LeftKnee))
-        right_knee = Joint("rightKnee", p(pm.RightKnee))
+        left_knee = Joint("leftKnee", p(pm.LeftKnee), body_parts=[pa.LeftLowerLegFront, pa.LeftLowerLegBack])
+        right_knee = Joint("rightKnee", p(pm.RightKnee), body_parts=[pa.RightLowerLegFront, pa.RightLowerLegBack])
 
-        left_ankle = Joint("leftAnkle", p(pm.LeftAnkle))
-        right_ankle = Joint("rightAnkle", p(pm.RightAnkle))
+        left_ankle = Joint("leftAnkle", p(pm.LeftAnkle), body_parts=[pa.LeftFeet])
+        right_ankle = Joint("rightAnkle", p(pm.RightAnkle), body_parts=[pa.RightFeet])
 
         # construct skeleton
         hip.add_child(spine1, left_hip, right_hip)
@@ -244,6 +248,9 @@ class ProjectRig:
             colors = self._create_colors(body_colored_mask, uv)
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
+
+        # create separate part maps
+        part_maps = None
 
         return 0
 

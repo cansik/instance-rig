@@ -1,17 +1,21 @@
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Sequence
 
 import numpy as np
 
+from projectrig.BodyPixMapping import BodyPixPartMapping
 from projectrig.model import Vector
 
 
 class Joint:
     def __init__(self, name: str,
                  position: Vector = np.array([0, 0, 0], dtype=float),
-                 rotation: Vector = np.array([0, 0, 0], dtype=float)):
+                 rotation: Vector = np.array([0, 0, 0], dtype=float),
+                 body_parts: Sequence[BodyPixPartMapping] = ()):
         self.name = name
         self.world_position = position
         self.world_rotation = rotation
+
+        self.body_parts = body_parts
 
         self._children: List[Joint] = []
         self.parent: Optional[Joint] = None
