@@ -259,7 +259,7 @@ class ProjectRig:
         # create weight painting
         joint_ids, weights = self._create_skin_weights(joint_maps, uv)
 
-        if self.debug or True:
+        if self.debug:
             colors = self._create_weight_colors(joint_ids, weights,
                                                 uv, np.array(_preview.COLOR_SEQUENCE, dtype=np.float64))
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
@@ -267,7 +267,8 @@ class ProjectRig:
 
         return 0
 
-    def _generate_joint_map(self, joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
+    @staticmethod
+    def _generate_joint_map(joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
         joint_map = np.zeros(shape=combined_part_map.shape, dtype=np.float)
 
         for part_id in joint.body_parts:
