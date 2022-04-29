@@ -30,6 +30,23 @@ class Joint:
     def children(self) -> Tuple["Joint"]:
         return tuple(self._children)
 
+    @property
+    def is_leaf(self) -> bool:
+        return len(self.children) == 0
+
+    @property
+    def is_link(self) -> bool:
+        # todo: maybe even check if has parent
+        return len(self.children) == 1
+
+    @property
+    def is_fork(self) -> bool:
+        return len(self.children) > 1
+
+    @property
+    def has_parent(self) -> bool:
+        return self.parent is not None
+
     def __iter__(self):
         yield self
 

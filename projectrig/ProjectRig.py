@@ -191,10 +191,10 @@ class ProjectRig:
             # ry = 90 - _math.angle_between_points(parent.world_position, joint.world_position, up, 0)  # up (green)
             rz = 90 - _math.angle_between_points(parent.world_position, joint.world_position, forward, 0)  # forward (blue)
 
-            if len(parent.children) == 1:
+            if parent.is_link:
                 parent.world_rotation = np.array([rx, ry, rz], dtype=float)
 
-            if len(joint.children) == 0:
+            if joint.is_leaf:
                 joint.world_rotation = np.array([rx, ry, rz], dtype=float)
 
         for child in joint.children:
