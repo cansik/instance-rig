@@ -23,6 +23,8 @@ def parse_arguments():
 
     a.add_argument("--debug", action='store_true',
                    help="Shows debug frames and information (default: False)")
+    a.add_argument("--skip-prediction", action='store_true',
+                   help="Try's to skip prediction and use results from pkl (default: False)")
 
     args = a.parse_args()
 
