@@ -254,12 +254,12 @@ class ProjectRig:
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
 
         # create separate part maps
-        joint_maps = [self._generate_joint_map(j, body_part_map) for j in list(root_joint)]
+        joint_maps = np.stack([self._generate_joint_map(j, body_part_map) for j in list(root_joint)])
 
         # create weight painting
         joint_ids, weights = self._create_skin_weights(joint_maps, uv)
 
-        if self.debug:
+        if self.debug or True:
             colors = self._create_weight_colors(joint_ids, weights,
                                                 uv, np.array(_preview.COLOR_SEQUENCE, dtype=np.float64))
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
@@ -293,7 +293,7 @@ class ProjectRig:
 
     @staticmethod
     @jit(nopython=True)
-    def _create_skin_weights(joint_maps: List[np.ndarray], uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _create_skin_weights(joint_maps: np.ndarray, uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         joints_per_vertex = 3
         vertex_count = len(uv)
 
