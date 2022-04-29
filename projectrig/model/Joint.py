@@ -36,7 +36,6 @@ class Joint:
 
     @property
     def is_link(self) -> bool:
-        # todo: maybe even check if has parent
         return len(self.children) == 1
 
     @property
