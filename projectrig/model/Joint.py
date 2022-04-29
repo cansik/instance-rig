@@ -11,6 +11,8 @@ class Joint:
                  position: Vector = np.array([0, 0, 0], dtype=float),
                  rotation: Vector = np.array([0, 0, 0], dtype=float),
                  body_parts: Sequence[BodyPixPartMapping] = ()):
+
+        self.id: int = -1
         self.name = name
         self.world_position = position
         self.world_rotation = rotation

@@ -8,6 +8,29 @@ from projectrig.model import Vector
 from projectrig.model.Joint import Joint
 
 
+COLOR_SEQUENCE = [
+    (230, 25, 75),
+    (60, 180, 75),
+    (255, 225, 25),
+    (0, 130, 200),
+    (245, 130, 48),
+    (145, 30, 180),
+    (70, 240, 240),
+    (240, 50, 230),
+    (210, 245, 60),
+    (250, 190, 212),
+    (0, 128, 128),
+    (220, 190, 255),
+    (170, 110, 40),
+    (255, 250, 200),
+    (128, 0, 0),
+    (170, 255, 195),
+    (128, 128, 0),
+    (255, 215, 180),
+    (255, 255, 255)
+]
+
+
 def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9], radius=0.007):
     """
     Copyright by rig-net https://github.com/zhan-xu/RigNet/blob/master/utils/vis_utils.py

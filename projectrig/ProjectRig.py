@@ -1,5 +1,5 @@
 import os.path
-from typing import Optional, Dict, Callable
+from typing import Optional, Dict, Callable, Tuple, Sequence, List
 
 import cv2
 import numpy as np
@@ -12,7 +12,7 @@ from numba import jit, prange
 from tf_bodypix.model import BodyPixResultWrapper
 
 import projectrig._preview as preview
-from projectrig import _math, _vision, _io, _gltf
+from projectrig import _math, _vision, _io, _gltf, _preview
 from projectrig.BodyPixDetector import BodyPixDetector
 from projectrig.BodyPixMapping import BodyPixPoseMapping as pm
 from projectrig.BodyPixMapping import BodyPixPartMapping as pa
@@ -57,11 +57,14 @@ class ProjectRig:
 
         self._mesh = o3d.io.read_triangle_mesh(input_path)
 
+        # todo: normalize and center 3d model! (front facing)
+        # maybe even rotate it
+
         self._update_progress("generating joints")
         root_joint = self.generate_joints(input_path)
 
         self._update_progress("generating skin")
-        skin = self.generate_skin()
+        skin = self.generate_skin(root_joint)
 
         self._update_progress("writing mesh")
         rig = Rig(root_joint)
@@ -118,7 +121,8 @@ class ProjectRig:
         shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
 
         # create individual joints
-        hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2))
+        hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2),
+                    body_parts=[pa.TorsoFront, pa.TorsoBack])
         spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
         spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
         spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
@@ -201,7 +205,7 @@ class ProjectRig:
         for child in joint.children:
             self._calculate_world_rotation(right, forward, up, child)
 
-    def generate_skin(self) -> int:
+    def generate_skin(self, root_joint: Joint) -> int:
         # todo: maybe use texture for a better mapping (or orthogonal rendering)
 
         seg_result_pkl_file = f"{self._generic_out_path}{_SEG_RESULT_PKL_PATH}"
@@ -245,18 +249,81 @@ class ProjectRig:
             cv2.imshow("Body Colored Mask", body_colored_mask)
             cv2.waitKey()
 
-            colors = self._create_colors(body_colored_mask, uv)
+            colors = self._create_part_colors(body_colored_mask, uv)
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
 
         # create separate part maps
-        part_maps = None
+        joint_maps = [self._generate_joint_map(j, body_part_map) for j in list(root_joint)]
+
+        # create weight painting
+        joint_ids, weights = self._create_skin_weights(joint_maps, uv)
+
+        if self.debug:
+            colors = self._create_weight_colors(joint_ids, weights,
+                                                uv, np.array(_preview.COLOR_SEQUENCE, dtype=np.float64))
+            self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
+            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
 
         return 0
 
+    def _generate_joint_map(self, joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
+        joint_map = np.zeros(shape=combined_part_map.shape, dtype=np.float)
+
+        for part_id in joint.body_parts:
+            part_map = combined_part_map.copy()
+            part_map[combined_part_map != part_id] = 0.0
+            part_map[combined_part_map == part_id] = 1.0
+            joint_map += part_map
+
+        # apply media filter to filter small dots
+        # joint_map_i = (joint_map * 255).astype(np.uint8)
+        # joint_map = cv2.medianBlur(joint_map_i, 11)
+        # joint_map = joint_map.astype(np.uint64) / 255.0
+
+        # apply blur for edge smoothing
+        # joint_map = cv2.blur(joint_map, (5, 5))
+
+        # todo: use object mask to fix jumping over white => object mask: image[image == 0]
+
+        # limit to 0-1
+        joint_map = np.clip(joint_map, 0.0, 1.0)
+
+        return joint_map
+
     @staticmethod
     @jit(nopython=True)
-    def _create_colors(color_map: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    def _create_skin_weights(joint_maps: List[np.ndarray], uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        joints_per_vertex = 3
+        vertex_count = len(uv)
+
+        joint_ids = np.zeros(shape=(vertex_count, joints_per_vertex), dtype=np.uint8)
+        weights = np.zeros(shape=(vertex_count, joints_per_vertex), dtype=np.float64)
+
+        h, w = joint_maps[0].shape[:2]
+
+        for i in prange(len(uv)):
+            x = min(int(uv[i, 0] * w), w - 1)
+            y = min(int(uv[i, 1] * h), h - 1)
+
+            weights_per_joints = [(jm[y, x], mid) for mid, jm in enumerate(joint_maps)]
+            top_weights_and_ids = sorted(weights_per_joints, reverse=True)[:joints_per_vertex]
+
+            top_weights = np.array([w[0] for w in top_weights_and_ids], dtype=np.float64)
+            top_ids = np.array([w[1] for w in top_weights_and_ids], dtype=np.uint8)
+
+            # normalize weights
+            top_weights = top_weights / top_weights.sum()
+
+            for j, joint_index in enumerate(top_ids):
+                joint_ids[i, j] = joint_index
+                weights[i, j] = top_weights[j]
+
+        return joint_ids, weights
+
+    @staticmethod
+    @jit(nopython=True)
+    def _create_part_colors(color_map: np.ndarray, uv: np.ndarray) -> np.ndarray:
         vertex_count = len(uv)
         colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)
         h, w = color_map.shape[:2]
@@ -265,5 +332,28 @@ class ProjectRig:
             x = min(int(uv[i, 0] * w), w - 1)
             y = min(int(uv[i, 1] * h), h - 1)
             colors[i] = color_map[y, x] / 255.0
+
+        return colors
+
+    @staticmethod
+    @jit(nopython=True)
+    def _create_weight_colors(joint_ids: np.ndarray, weights: np.ndarray,
+                              uv: np.ndarray, color_sequence: np.ndarray) -> np.ndarray:
+        vertex_count = len(uv)
+        colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)
+
+        for i in prange(len(uv)):
+            current_ids = joint_ids[i]
+            current_weights = weights[i]
+
+            color = np.array([0, 0, 0], dtype=np.float64)
+
+            for j, joint_index in enumerate(current_ids):
+                joint_color = color_sequence[joint_index]
+                weight = current_weights[j]
+                color += np.power(joint_color, 2) * weight
+
+            color = np.sqrt(color)
+            colors[i] = color / 255.0
 
         return colors
