@@ -75,8 +75,8 @@ class ProjectRig:
         # collada.write(output_path)
 
         gltf = _gltf.export_to_gtlf(self._mesh, rig)
-        gltf.save_json(f"{self._generic_out_path}.gltf")
-        # gltf.save_binary(output_path)
+        # gltf.save_json(f"{self._generic_out_path}.gltf")
+        gltf.save_binary(output_path)
 
         return rig
 

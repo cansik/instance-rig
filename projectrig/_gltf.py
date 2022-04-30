@@ -93,13 +93,13 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     # add joint_ids and weights
     attributes = gltf.meshes[0].primitives[0].attributes
 
-    gltf_joint_ids = np.uint32(rig.joint_ids + joint_id_offset)
+    gltf_joint_ids = np.uint8(rig.joint_ids)
     attributes.JOINTS_0 = len(gltf.accessors)
-    sequence._add_vector_data(gltf_joint_ids, component_type=pygltflib.UNSIGNED_INT, type=pygltflib.VEC3)
+    sequence._add_vector_data(gltf_joint_ids, component_type=pygltflib.UNSIGNED_BYTE, type=pygltflib.VEC4)
 
     gltf_joint_weights = np.float32(rig.weights)
     attributes.WEIGHTS_0 = len(gltf.accessors)
-    sequence._add_vector_data(gltf_joint_weights, component_type=pygltflib.FLOAT, type=pygltflib.VEC3)
+    sequence._add_vector_data(gltf_joint_weights, component_type=pygltflib.FLOAT, type=pygltflib.VEC4)
 
     return sequence.pack()
 
