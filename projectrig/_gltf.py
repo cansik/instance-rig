@@ -1,4 +1,4 @@
-from typing import List, Dict
+from typing import List, Dict, Optional
 
 import numpy as np
 import open3d as o3d
@@ -58,8 +58,12 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     # append basic mesh infos
     _append_mesh(sequence, mesh)
+    sequence_node = gltf.nodes[0]
     mesh_node = gltf.nodes[1]
     attributes = gltf.meshes[0].primitives[0].attributes
+
+    # make mesh root node
+    gltf.nodes.remove(sequence_node)
 
     # add joint nodes to keep node-id the same as in skin weights (with delta)
     joint_nodes: Dict[Joint, pygltflib.Node] = {}
@@ -87,7 +91,8 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     gltf_bind_matrices = np.float32(gltf_bind_matrices)
     inverse_bind_matrices_id = len(gltf.accessors)
-    sequence._add_vector_data(gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4)
+    # sequence._add_vector_data(gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4)
+    _add_vector_data(sequence, gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4, target=None)
 
     # add skin
     skin = pygltflib.Skin(
@@ -136,3 +141,29 @@ def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh):
     sequence.append_mesh(points, triangles, colors, normals, vertex_uvs, texture,
                          name=name, compressed=False,
                          jpeg_textures=False, jpeg_quality=100)
+
+
+def _add_vector_data(sequence: GLTFMeshSequence, array: np.ndarray,
+                     component_type: int = pygltflib.FLOAT,
+                     type: int = pygltflib.VEC3,
+                     target: Optional[int] = pygltflib.ARRAY_BUFFER):
+    array_blob = array.tobytes()
+    sequence.gltf.accessors.append(
+        pygltflib.Accessor(
+            bufferView=len(sequence.gltf.bufferViews),
+            componentType=component_type,
+            count=len(array),
+            type=str(type),
+            max=array.max(axis=0).tolist(),
+            min=array.min(axis=0).tolist(),
+        )
+    )
+    sequence.gltf.bufferViews.append(
+        pygltflib.BufferView(
+            buffer=0,
+            byteOffset=len(sequence.data),
+            byteLength=len(array_blob),
+            target=target,
+        )
+    )
+    sequence.data += array_blob
