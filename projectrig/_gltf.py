@@ -59,6 +59,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     # append basic mesh infos
     _append_mesh(sequence, mesh)
     mesh_node = gltf.nodes[1]
+    attributes = gltf.meshes[0].primitives[0].attributes
 
     # add joint nodes to keep node-id the same as in skin weights (with delta)
     joint_nodes: Dict[Joint, pygltflib.Node] = {}
@@ -81,18 +82,24 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_019_SimpleSkin.md
     # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_020_Skins.md
 
+    # add bind matrices
+    gltf_bind_matrices = np.stack([j.inverse_bind_matrix.flatten() for j in list(rig.root_joint)])
+
+    gltf_bind_matrices = np.float32(gltf_bind_matrices)
+    inverse_bind_matrices_id = len(gltf.accessors)
+    sequence._add_vector_data(gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4)
+
     # add skin
     skin = pygltflib.Skin(
         name="ProjectRigSkin",
-        joints=joint_ids
+        joints=joint_ids,
+        inverseBindMatrices=inverse_bind_matrices_id
     )
     skin_id = len(gltf.skins)
     gltf.skins.append(skin)
     mesh_node.skin = skin_id
 
     # add joint_ids and weights
-    attributes = gltf.meshes[0].primitives[0].attributes
-
     gltf_joint_ids = np.uint8(rig.joint_ids)
     attributes.JOINTS_0 = len(gltf.accessors)
     sequence._add_vector_data(gltf_joint_ids, component_type=pygltflib.UNSIGNED_BYTE, type=pygltflib.VEC4)
