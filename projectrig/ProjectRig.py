@@ -333,7 +333,12 @@ class ProjectRig:
         for i in prange(len(uv)):
             x = min(int(uv[i, 0] * w), w - 1)
             y = min(int(uv[i, 1] * h), h - 1)
-            colors[i] = color_map[y, x] / 255.0
+            color = color_map[y, x] / 255.0
+
+            # bgr color
+            colors[i, 0] = color[2]
+            colors[i, 1] = color[1]
+            colors[i, 2] = color[0]
 
         return colors
 
@@ -355,7 +360,9 @@ class ProjectRig:
                 weight = current_weights[j]
                 color += np.power(joint_color, 2) * weight
 
-            color = np.sqrt(color)
-            colors[i] = color / 255.0
+            color = np.sqrt(color) / 255.0
+
+            # rgb color
+            colors[i] = color
 
         return colors
