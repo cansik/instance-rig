@@ -318,7 +318,7 @@ class ProjectRig:
             top_weights = top_weights / top_weights.sum()
 
             for j, joint_index in enumerate(top_ids):
-                joint_ids[i, j] = joint_index
+                joint_ids[i, j] = joint_index if top_weights[j] > 0.0 else 0
                 weights[i, j] = top_weights[j]
 
         return joint_ids, weights
