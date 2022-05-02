@@ -128,9 +128,8 @@ class ProjectRig:
         spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
         spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
 
-        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5),
-                     body_parts=[pa.RightFace, pa.LeftFace])
-        head = Joint("head", p(pm.Nose))
+        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5))
+        head = Joint("head", p(pm.Nose), body_parts=[pa.RightFace, pa.LeftFace])
 
         left_shoulder = Joint("leftShoulder", p(pm.LeftShoulder),
                               body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack])
