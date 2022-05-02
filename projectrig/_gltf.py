@@ -16,22 +16,8 @@ MESH_NAME = "mesh"
 def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint, pygltflib.Node]) -> int:
     child_ids: List[int] = []
 
-    relative_position = np.array(joint.world_position, dtype=float)
-    relative_rotation = np.array(joint.world_rotation, dtype=float)
-
-    if joint.has_parent:
-        relative_position -= np.array(joint.parent.world_position, dtype=float)
-        relative_rotation -= np.array(joint.parent.world_rotation, dtype=float)
-
-        # if joint.parent.is_link:
-        #     # only apply relative distance
-        #     d = _math.distance(joint.parent.world_position, joint.world_position)
-        #
-        #     # check if up or down
-        #     if joint.parent.world_position[1] > joint.world_position[1]:
-        #         d = -d
-        #
-        #     relative_position = np.array([0, d, 0], dtype=float)
+    relative_position = joint.relative_position
+    relative_rotation = joint.relative_rotation
 
     for child in joint.children:
         child_id = _append_joints(gltf, child, joint_nodes)
@@ -39,12 +25,13 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint,
 
     # skip rotation for now => Blender import with Fortune Setting
     # todo: correctly rotate bones to be compatible with all tools
-    rx, ry, rz = 0, 0, 0  # np.radians(relative_rotation)
+    rx, ry, rz = np.radians(relative_rotation)
 
     node = joint_nodes[joint]
     node.children = child_ids
     node.translation = list(relative_position)
-    node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
+    # node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
+    # node.rotation = [0.0, 0.0, 0.0, 1.0]
     node.scale = [1.0, 1.0, 1.0]
 
     node_id = gltf.nodes.index(node)
@@ -87,7 +74,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_020_Skins.md
 
     # add bind matrices
-    gltf_bind_matrices = np.stack([j.inverse_bind_matrix.flatten() for j in list(rig.root_joint)])
+    gltf_bind_matrices = np.stack([j.inverse_bind_matrix.flatten(order='F') for j in list(rig.root_joint)])
 
     gltf_bind_matrices = np.float32(gltf_bind_matrices)
     inverse_bind_matrices_id = len(gltf.accessors)

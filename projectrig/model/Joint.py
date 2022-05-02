@@ -53,6 +53,20 @@ class Joint:
         return self.parent is not None
 
     @property
+    def relative_position(self) -> np.ndarray:
+        relative_position = np.array(self.world_position, dtype=float)
+        if self.has_parent:
+            relative_position -= np.array(self.parent.world_position, dtype=float)
+        return relative_position
+
+    @property
+    def relative_rotation(self) -> np.ndarray:
+        relative_rotation = np.array(self.world_rotation, dtype=float)
+        if self.has_parent:
+            relative_rotation -= np.array(self.parent.world_rotation, dtype=float)
+        return relative_rotation
+
+    @property
     def inverse_bind_matrix(self) -> np.ndarray:
         # todo: add rotation to the mat as well!
         p = self.world_position
