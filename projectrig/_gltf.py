@@ -30,7 +30,7 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint,
     node = joint_nodes[joint]
     node.children = child_ids
     node.translation = list(relative_position)
-    # node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
+    node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
     # node.rotation = [0.0, 0.0, 0.0, 1.0]
     node.scale = [1.0, 1.0, 1.0]
 
@@ -54,7 +54,6 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     # add joint nodes to keep node-id the same as in skin weights (with delta)
     joint_nodes: Dict[Joint, pygltflib.Node] = {}
-    joint_id_offset = len(gltf.nodes)  # this is used to offset the id array in the joint-id-per-vertex list
     joint_ids = []
     for joint in list(rig.root_joint):
         node = pygltflib.Node(name=joint.name)
@@ -78,7 +77,6 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     gltf_bind_matrices = np.float32(gltf_bind_matrices)
     inverse_bind_matrices_id = len(gltf.accessors)
-    # sequence._add_vector_data(gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4)
     _add_vector_data(sequence, gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4, target=None)
 
     # add skin
