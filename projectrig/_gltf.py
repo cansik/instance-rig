@@ -38,6 +38,15 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint,
     return node_id
 
 
+def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig, as_glb: bool = False):
+    gltf = export_to_gtlf(mesh, rig)
+
+    if as_glb:
+        gltf.save_binary(output_path)
+    else:
+        gltf.save_json(output_path)
+
+
 def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
                    rig: Rig) -> pygltflib.GLTF2:
     sequence = GLTFMeshSequence()

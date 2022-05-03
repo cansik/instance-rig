@@ -42,11 +42,14 @@ class ProjectRig:
         self.skip_prediction: bool = False
         self.debug: bool = False
 
+        self.export_method: Callable[[str, o3d.geometry.TriangleMesh, Rig], None] = _gltf.export
+
         self._generic_out_path = ""
 
     def configurate(self, args):
         self.debug = args.debug
         self.skip_prediction = args.skip_prediction
+        self.export_method = args.export_method
 
     def _update_progress(self, step_name: str):
         if self.on_progress is not None:
@@ -71,13 +74,7 @@ class ProjectRig:
 
         _io.save_object(f"{self._generic_out_path}.pkl", rig)
 
-        # collada = _io.triangle_mesh_to_collada("mesh", self._mesh, rig)
-        # collada.write(output_path)
-
-        gltf = _gltf.export_to_gtlf(self._mesh, rig)
-        # gltf.save_json(f"{self._generic_out_path}.gltf")
-        gltf.save_binary(output_path)
-
+        self.export_method(output_path, self._mesh, rig)
         return rig
 
     def generate_joints(self, input_path: str) -> Joint:

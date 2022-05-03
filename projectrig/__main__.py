@@ -1,10 +1,12 @@
 import argparse
 import os
+from functools import partial
 from typing import Optional
 
 from rich.console import Console
 from rich.status import Status
 
+from projectrig import _gltf, _collada
 from projectrig.ProjectRig import ProjectRig
 from projectrig._utils import Watch
 
@@ -13,6 +15,12 @@ status: Optional[Status] = None
 active_step_name: str = ""
 watch = Watch()
 last_time = 0
+
+FORMAT_OPTIONS = {
+    "glb": partial(_gltf.export, as_glb=True),
+    "gltf": _gltf.export,
+    "dae": _collada.export
+}
 
 
 def parse_arguments():
@@ -30,6 +38,14 @@ def parse_arguments():
 
     args.input = os.path.abspath(args.input)
     args.output = os.path.abspath(args.output)
+
+    output_format = os.path.splitext(args.output)[1][1:]
+
+    if output_format not in FORMAT_OPTIONS:
+        all_options = ", ".join(list(FORMAT_OPTIONS.keys()))
+        print(f"Output format {output_format} is not supported. Valid options are: {all_options}")
+
+    args.export_method = FORMAT_OPTIONS[output_format]
 
     return args
 
