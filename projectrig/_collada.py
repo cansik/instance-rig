@@ -4,8 +4,10 @@ from collada import Collada, geometry, material, scene, source
 
 from projectrig.model.Rig import Rig
 
+
 def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig):
-    pass
+    mesh = triangle_mesh_to_collada("Human", mesh, rig)
+    mesh.write(output_path)
 
 
 def triangle_mesh_to_collada(name: str,
