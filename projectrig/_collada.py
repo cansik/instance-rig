@@ -6,6 +6,8 @@ from projectrig.model.Rig import Rig
 
 
 def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig):
+    print("Warning: Collada export is not fully implemented!")
+
     mesh = triangle_mesh_to_collada("Human", mesh, rig)
     mesh.write(output_path)
 
@@ -52,7 +54,7 @@ def triangle_mesh_to_collada(name: str,
     geomnode = scene.GeometryNode(geom, [matnode])
     node = scene.Node("node0", children=[geomnode])
 
-    # joints
+    # todo write joints & weights
 
     myscene = scene.Scene("myscene", [node])
     mesh.scenes.append(myscene)
