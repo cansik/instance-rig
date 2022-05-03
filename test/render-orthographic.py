@@ -10,13 +10,12 @@ opt: o3d.visualization.RenderOption = vis.get_render_option()
 opt.background_color = np.asarray([0, 0, 0])
 opt.show_coordinate_frame = True
 
+vis.add_geometry(mesh, reset_bounding_box=True)
+
 ctr: o3d.visualization.ViewControl = vis.get_view_control()
-ctr.set_up()
-ctr.camera_local_rotate(10.0, 0.0)
-
-ctr.rotate(90.0, 0.0)
-
-vis.add_geometry(mesh)
+ctr.change_field_of_view(-90)
+ctr.rotate(1000, 0)
 
 vis.run()
+vis.capture_screen_image("media/test.png")
 vis.destroy_window()
