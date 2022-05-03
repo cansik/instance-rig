@@ -35,4 +35,4 @@ project-rig media/frame0000.obj ./ --debug
 ```
 
 ## About
-Copyright (c) 2021 Florian Bruggisser
+Copyright (c) 2022 Florian Bruggisser
