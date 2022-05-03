@@ -27,7 +27,7 @@ def parse_arguments():
     a = argparse.ArgumentParser(prog="project-rig",
                                 description="A utility to create rigs out of 3d human models.")
     a.add_argument("input", type=str, help="Path to the mesh (*.obj) file.")
-    a.add_argument("output", type=str, help="Result file.")
+    a.add_argument("--output", type=str, help="Result file.")
 
     a.add_argument("--debug", action='store_true',
                    help="Shows debug frames and information (default: False)")
@@ -37,7 +37,11 @@ def parse_arguments():
     args = a.parse_args()
 
     args.input = os.path.abspath(args.input)
-    args.output = os.path.abspath(args.output)
+
+    if args.output is not None:
+        args.output = os.path.abspath(args.output)
+    else:
+        args.output = os.path.abspath(f"{os.path.splitext(args.input)[0]}.glb")
 
     output_format = os.path.splitext(args.output)[1][1:]
 
