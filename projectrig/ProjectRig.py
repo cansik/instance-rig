@@ -224,6 +224,7 @@ class ProjectRig:
         if self.debug:
             cv2.imshow("Part Segmentation", colored_mask)
             cv2.waitKey()
+            cv2.destroyAllWindows()
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
@@ -231,6 +232,7 @@ class ProjectRig:
         if self.debug:
             cv2.imshow("Body Part Segmentation", body)
             cv2.waitKey()
+            cv2.destroyAllWindows()
 
         # project vertices (do not depend on uv)
         vertices = np.asarray(self._mesh.vertices)
@@ -249,6 +251,8 @@ class ProjectRig:
             colors = self._create_part_colors(body_colored_mask, uv)
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
+
+            cv2.destroyAllWindows()
 
         # create separate part maps - important: list index is relevant later for exports
         joint_maps = np.stack([self._generate_joint_map(j, body_part_map) for j in list(root_joint)])
