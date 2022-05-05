@@ -1,5 +1,5 @@
 import os.path
-from typing import Optional, Dict, Callable, Tuple, Sequence, List
+from typing import Optional, Dict, Callable, Tuple
 
 import cv2
 import numpy as np
@@ -11,11 +11,10 @@ from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
 from tf_bodypix.model import BodyPixResultWrapper
 
-import projectrig._preview as preview
 from projectrig import _math, _vision, _io, _gltf, _preview
 from projectrig.BodyPixDetector import BodyPixDetector
-from projectrig.BodyPixMapping import BodyPixPoseMapping as pm
 from projectrig.BodyPixMapping import BodyPixPartMapping as pa
+from projectrig.BodyPixMapping import BodyPixPoseMapping as pm
 from projectrig.model import Vector
 from projectrig.model.Joint import Joint
 from projectrig.model.Rig import Rig
@@ -30,10 +29,10 @@ class ProjectRig:
         self.body_pix = BodyPixDetector()
 
         self.muke_config = MukeConfiguration()
-        self.muke = Muke(self.body_pix, resolution=256, display=False, debug=False)
+        self.muke = Muke(self.body_pix, resolution=1024, display=False, debug=False)
 
-        self.render_views = [DetectionView("Front", rotation=0),
-                             DetectionView("Back", rotation=180)]
+        # todo: single render view with raycast from camera perspective (to get back vertex)
+        self.render_views = [DetectionView("Front", rotation=0)]
 
         self._mesh: Optional[o3d.geometry.TriangleMesh] = None
 
@@ -83,7 +82,7 @@ class ProjectRig:
 
         keypoints_pkl_file = f"{self._generic_out_path}{_KEYPOINTS_PKL_PATH}"
         if not self.skip_prediction or not os.path.exists(keypoints_pkl_file):
-            results = self.muke.detect(input_path, views=self.render_views)
+            results = self.muke.detect_file(input_path, views=self.render_views)
             _io.save_object(keypoints_pkl_file, results)
         else:
             results = _io.load_object(keypoints_pkl_file)
@@ -92,13 +91,13 @@ class ProjectRig:
 
         # display joints
         if self.debug:
-            preview.preview_3d_keypoints(self._mesh, results)
+            _preview.preview_3d_keypoints(self._mesh, results)
 
         # calculate full skeleton rig
         root_joint = self._interpolate_joints(keypoints)
 
         if self.debug:
-            preview.render_joints(self._mesh, root_joint)
+            _preview.render_joints(self._mesh, root_joint)
 
         return root_joint
 
@@ -187,11 +186,12 @@ class ProjectRig:
             ry = 0
             rz = 0
 
-            rx = 360 - (90 - _math.angle_between_points(parent.world_position, joint.world_position, right,
-                                                        0))  # right (red)
-            # ry = 90 - _math.angle_between_points(parent.world_position, joint.world_position, up, 0)  # up (green)
-            rz = 90 - _math.angle_between_points(parent.world_position, joint.world_position, forward,
-                                                 0)  # forward (blue)
+            # right (red)
+            rx = 360 - (90 - _math.angle_between_points(parent.world_position, joint.world_position, right, 0))
+            # up (green)
+            # ry = 90 - _math.angle_between_points(parent.world_position, joint.world_position, up, 0)
+            # forward (blue)
+            rz = 90 - _math.angle_between_points(parent.world_position, joint.world_position, forward, 0)
 
             if parent.is_link:
                 parent.world_rotation = np.array([rx, ry, rz], dtype=float)
@@ -221,18 +221,11 @@ class ProjectRig:
         part_map = result.get_scaled_part_segmentation(mask)
         colored_mask = result.get_colored_part_mask(mask).astype(np.uint8)
 
-        if self.debug:
-            cv2.imshow("Part Segmentation", colored_mask)
-            cv2.waitKey()
-            cv2.destroyAllWindows()
-
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
 
         if self.debug:
             cv2.imshow("Body Part Segmentation", body)
-            cv2.waitKey()
-            cv2.destroyAllWindows()
 
         # project vertices (do not depend on uv)
         vertices = np.asarray(self._mesh.vertices)
@@ -246,11 +239,11 @@ class ProjectRig:
             body_colored_mask = _vision.extract_roi(colored_mask, (x, y, xw - x, yh - y), copy=True)
 
             cv2.imshow("Body Colored Mask", body_colored_mask)
-            cv2.waitKey()
 
             colors = self._create_part_colors(body_colored_mask, uv)
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
-            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
+            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
+                                              width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)
 
             cv2.destroyAllWindows()
 
@@ -264,7 +257,8 @@ class ProjectRig:
             colors = self._create_weight_colors(joint_ids, weights,
                                                 uv, np.array(_preview.COLOR_SEQUENCE, dtype=np.float64))
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
-            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True)
+            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
+                                              width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)
 
         return joint_ids, weights
 

@@ -30,6 +30,9 @@ COLOR_SEQUENCE = [
     (255, 255, 255)
 ]
 
+PREVIEW_WIDTH = 720
+PREVIEW_HEIGHT = 1280
+
 
 def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9], radius=0.007):
     """
@@ -68,7 +71,7 @@ def preview_3d_keypoints(mesh: o3d.geometry.TriangleMesh,
 
         label: o3d.visualization.gui.Label3D()
 
-    o3d.visualization.draw_geometries(meshes, window_name=title)
+    o3d.visualization.draw_geometries(meshes, window_name=title, width=PREVIEW_WIDTH, height=PREVIEW_HEIGHT)
 
 
 def render_joints(mesh: o3d.geometry.TriangleMesh,
@@ -99,4 +102,4 @@ def render_joints(mesh: o3d.geometry.TriangleMesh,
         marker.translate(marker_position)
         meshes.append(marker)
 
-    o3d.visualization.draw_geometries(meshes, window_name=title)
+    o3d.visualization.draw_geometries(meshes, window_name=title, width=PREVIEW_WIDTH, height=PREVIEW_HEIGHT)
