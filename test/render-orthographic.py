@@ -1,10 +1,11 @@
+import cv2
 import numpy as np
 import open3d as o3d
 
 
 def render_views(mesh):
-    vis = o3d.visualization.Visualizer()
-    vis.create_window(width=512, height=512, visible=False)
+    vis = o3d.visualization.VisualizerWithVertexSelection()
+    vis.create_window(width=1024, height=1024, visible=True)
 
     point = (256, 256)
 
@@ -22,14 +23,22 @@ def render_views(mesh):
 
     def render(v):
         if len(views) == 0:
-            vis.close()
+            # vis.close()
             return
 
         view = views.pop()
 
+        result = vis.pick_points(256, 256, 1, 1)
+        print(result)
+        vis.add_picked_points(result)
+
         print(f"rendering view: {view}")
 
         ctr.rotate(view, 0)
+        buffer = np.asarray(vis.capture_screen_float_buffer())
+
+        cv2.imshow("Buffer", buffer)
+
         vis.capture_screen_image(f"media/render_{view}.png")
 
     vis.register_animation_callback(render)

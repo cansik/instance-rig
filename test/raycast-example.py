@@ -31,11 +31,11 @@ def raycast(mesh: o3d.geometry.TriangleMesh, pixel: Tuple[int, int]):
 
     points = []
     w, h = 512, 512
-    scale = 3
+    scale = 2.6
 
-    for y in range(0, 512):
+    for y in range(0, h):
         line = []
-        for x in range(0, 512):
+        for x in range(0, w):
             line.append(
                 [(x / w - 0.5) * scale, (1.0 - y / h - 0.5) * scale, 50,
                  (x / w - 0.5) * scale, (1.0 - y / h - 0.5) * scale, -50]
