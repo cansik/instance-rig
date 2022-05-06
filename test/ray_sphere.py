@@ -15,6 +15,7 @@ mesh_id = scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(sphere))
 example_ray = np.array([0, 0, 0, 0, 0, 1])  # center to back
 ans = scene.cast_rays(o3d.core.Tensor([example_ray], dtype=o3d.core.Dtype.Float32))
 hit_triangles = ans["primitive_ids"].numpy()
+hit_uvs = ans["primitive_uvs"].numpy()
 
 # annotate scene
 meshes = [sphere_wireframe]
