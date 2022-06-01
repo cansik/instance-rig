@@ -1,6 +1,6 @@
 --find-links https://github.com/cansik/data-storage/releases/tag/packages
 
-muke>=0.1.1
+muke>=0.2.0b1
 rich
 
 # bodypix
