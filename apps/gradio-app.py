@@ -1,0 +1,47 @@
+import argparse
+import tempfile
+from pathlib import Path
+from typing import Optional
+
+import gradio as gr
+
+from apps import base_app
+from apps.AsyncProjectRig import AsyncProjectRig
+
+rigger: Optional[AsyncProjectRig] = None
+
+work_dir = tempfile.TemporaryDirectory()
+
+
+def rig_model(input_zip_path):
+    output_zip_path = None
+
+    def print_progress(message):
+        print(message)
+
+    rigger.on_progress = print_progress
+
+    try:
+        output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), input_zip_path.name)
+    except base_app.NoModelInZipException:
+        print(f"No obj file found in f{input_zip_path}!")
+
+    return output_zip_path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description='ProjectRig Web API.')
+    parser.add_argument("--port", type=int, default=7870, help="Set the port for the web server.")
+    args = parser.parse_args()
+
+    rigger = base_app.open_project_rig()
+
+    obj_zip = gr.File()
+    model = gr.File()
+
+    demo = gr.Interface(
+        fn=rig_model, inputs=obj_zip, outputs=model, interpretation="default"
+    )
+
+    demo.launch()
+    work_dir.cleanup()

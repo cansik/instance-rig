@@ -1,3 +1,17 @@
+import glob
+import os
+import shutil
+from pathlib import Path
+from typing import Optional, Sequence
+
+from apps.AsyncProjectRig import AsyncProjectRig
+from projectrig.ProjectRig import ProjectRig
+
+
+class NoModelInZipException(Exception):
+    pass
+
+
 def get_files_in_path(path: Path, *extensions: Optional[Sequence[str]], recursive: bool = False):
     if extensions is None or len(extensions) == 0:
         extensions = ["*.*"]
@@ -13,6 +27,36 @@ def unzip(zip_file_path: str, target_dir: str):
     shutil.unpack_archive(zip_file_path, target_dir, "zip")
 
 
-def open_project_rig() -> ProjectRig:
-    project_rig = ProjectRig()
+def open_project_rig() -> AsyncProjectRig:
+    project_rig = AsyncProjectRig()
+    project_rig.start()
     return project_rig
+
+
+def auto_rig(rigger: ProjectRig, work_dir: Path, input_zip_path: Path) -> Path:
+    input_path = Path(work_dir, "input")
+    output_path = Path(work_dir, "output")
+
+    os.makedirs(str(output_path))
+
+    # unzip input
+    unzip(str(input_zip_path), str(input_path))
+    os.remove(input_zip_path)
+
+    # find obj
+    objs = get_files_in_path(input_path, "*.obj", recursive=True)
+
+    if len(objs) == 0:
+        raise NoModelInZipException("No obj file found in zip.")
+
+    input_obj_path = objs[0]
+
+    output_file_path = Path(output_path, f"{os.path.splitext(input_obj_path.name)[0]}.glb")
+
+    # run project rig
+    rigger.auto_rig(str(input_obj_path), str(output_file_path))
+
+    # zip output dir
+    output_zip_path = input_zip_path
+    create_zip(str(output_zip_path), str(output_path))
+    return output_zip_path

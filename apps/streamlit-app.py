@@ -4,7 +4,6 @@ from pathlib import Path
 # this fixes streamlit to check for parent path
 sys.path.append(str(Path(__file__).parent.parent.absolute()))
 
-import os
 import tempfile
 import time
 from apps import base_app
@@ -50,33 +49,16 @@ def main():
 
         # use temp dir
         with tempfile.TemporaryDirectory() as work_dir:
-            input_path = Path(work_dir, "input")
-            output_path = Path(work_dir, "output")
-
             # unzip input
-            input_zip_path = Path(work_dir, input_zip.name)
+            input_zip_path = Path(work_dir.name, input_zip.name)
             with open(str(input_zip_path), "wb") as f:
                 f.write(input_zip.getvalue())
-            base_app.unzip(str(input_zip_path), str(input_path))
-            os.remove(input_zip_path)
 
-            # find obj
-            objs = base_app.get_files_in_path(input_path, "*.obj", recursive=True)
-
-            if len(objs) == 0:
+            try:
+                output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), input_zip_path)
+            except base_app.NoModelInZipException:
                 st.error(f"No obj file found in f{input_zip.name}!")
                 st.stop()
-
-            input_obj_path = objs[0]
-
-            print(f"Working in: {work_dir}")
-
-            # run project rig
-            rigger.auto_rig(str(input_obj_path), str(output_path))
-
-            # zip output dir
-            output_zip_path = input_zip_path
-            base_app.create_zip(str(output_zip_path), str(output_path))
 
             # present as result
             with open(str(output_zip_path), "rb") as file:
