@@ -1,10 +1,14 @@
-import glob
+import sys
+from pathlib import Path
+
+# this fixes streamlit to check for parent path
+sys.path.append(str(Path(__file__).parent.parent.absolute()))
+
 import os
-import shutil
 import tempfile
 import time
+from apps import base_app
 from pathlib import Path
-from typing import Optional, Sequence
 
 import streamlit as st
 
@@ -12,25 +16,9 @@ from projectrig.ProjectRig import ProjectRig
 from projectrig._utils import Watch
 
 
-def get_files_in_path(path: Path, *extensions: Optional[Sequence[str]], recursive: bool = False):
-    if extensions is None or len(extensions) == 0:
-        extensions = ["*.*"]
-    files = sorted([f for ext in extensions for f in glob.glob(os.path.join(str(path), ext), recursive=recursive)])
-    return [Path(p) for p in files]
-
-
-def create_zip(zip_file_path: str, zip_dir: str):
-    shutil.make_archive(os.path.splitext(zip_file_path)[0], "zip", zip_dir)
-
-
-def unzip(zip_file_path: str, target_dir: str):
-    shutil.unpack_archive(zip_file_path, target_dir, "zip")
-
-
 @st.cache(allow_output_mutation=True)
 def open_project_rig() -> ProjectRig:
-    project_rig = ProjectRig()
-    return project_rig
+    return base_app.open_project_rig()
 
 
 def main():
@@ -69,11 +57,11 @@ def main():
             input_zip_path = Path(work_dir, input_zip.name)
             with open(str(input_zip_path), "wb") as f:
                 f.write(input_zip.getvalue())
-            unzip(str(input_zip_path), str(input_path))
+            base_app.unzip(str(input_zip_path), str(input_path))
             os.remove(input_zip_path)
 
             # find obj
-            objs = get_files_in_path(input_path, "*.obj", recursive=True)
+            objs = base_app.get_files_in_path(input_path, "*.obj", recursive=True)
 
             if len(objs) == 0:
                 st.error(f"No obj file found in f{input_zip.name}!")
@@ -88,7 +76,7 @@ def main():
 
             # zip output dir
             output_zip_path = input_zip_path
-            create_zip(str(output_zip_path), str(output_path))
+            base_app.create_zip(str(output_zip_path), str(output_path))
 
             # present as result
             with open(str(output_zip_path), "rb") as file:
