@@ -1,7 +1,9 @@
 from dataclasses import dataclass
+from functools import partial
 from multiprocessing import Process, Queue
 from typing import Optional
 
+from projectrig import _gltf
 from projectrig.ProjectRig import ProjectRig
 from projectrig.model.Rig import Rig
 
@@ -27,6 +29,7 @@ class AsyncProjectRig:
 
     def _main_loop(self):
         self.rigger = ProjectRig()
+        self.rigger.export_method = partial(_gltf.export, as_glb=True)
 
         while self.running:
             task = self.input_queue.get()
