@@ -38,6 +38,7 @@ class ProjectRig:
 
         self.on_progress: Optional[Callable[[str], None]] = None
 
+        self.store_predictions: bool = False
         self.skip_prediction: bool = False
         self.debug: bool = False
 
@@ -71,7 +72,8 @@ class ProjectRig:
         self._update_progress("writing mesh")
         rig = Rig(root_joint, joint_ids, weights)
 
-        _io.save_object(f"{self._generic_out_path}.pkl", rig)
+        if self.store_predictions:
+            _io.save_object(f"{self._generic_out_path}.pkl", rig)
 
         self.export_method(output_path, self._mesh, rig)
         return rig
@@ -83,7 +85,9 @@ class ProjectRig:
         keypoints_pkl_file = f"{self._generic_out_path}{_KEYPOINTS_PKL_PATH}"
         if not self.skip_prediction or not os.path.exists(keypoints_pkl_file):
             results = self.muke.detect_file(input_path, views=self.render_views)
-            _io.save_object(keypoints_pkl_file, results)
+
+            if self.store_predictions:
+                _io.save_object(keypoints_pkl_file, results)
         else:
             results = _io.load_object(keypoints_pkl_file)
 
@@ -211,8 +215,9 @@ class ProjectRig:
             result: BodyPixResultWrapper = self.body_pix.result
             image: np.ndarray = self.body_pix.image
 
-            _io.save_object(seg_result_pkl_file, result)
-            _io.save_object(seg_input_pkl_file, image)
+            if self.store_predictions:
+                _io.save_object(seg_result_pkl_file, result)
+                _io.save_object(seg_input_pkl_file, image)
         else:
             result: BodyPixResultWrapper = _io.load_object(seg_result_pkl_file)
             image: np.ndarray = _io.load_object(seg_input_pkl_file)
