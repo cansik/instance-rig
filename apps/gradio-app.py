@@ -43,5 +43,5 @@ if __name__ == "__main__":
         fn=rig_model, inputs=obj_zip, outputs=model, interpretation="default"
     )
 
-    demo.launch()
+    demo.launch(server_port=args.port)
     work_dir.cleanup()
