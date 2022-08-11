@@ -30,7 +30,9 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint,
     node = joint_nodes[joint]
     node.children = child_ids
     node.translation = list(relative_position)
-    # node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
+
+
+    node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
     # node.rotation = [0.0, 0.0, 0.0, 1.0]
     node.scale = [1.0, 1.0, 1.0]
 
