@@ -10,13 +10,12 @@ from apps import base_app
 from pathlib import Path
 
 import streamlit as st
-
-from projectrig.ProjectRig import ProjectRig
+from apps.AsyncProjectRig import AsyncProjectRig
 from projectrig._utils import Watch
 
 
 @st.cache(allow_output_mutation=True)
-def open_project_rig() -> ProjectRig:
+def open_project_rig() -> AsyncProjectRig:
     return base_app.open_project_rig()
 
 
@@ -50,12 +49,12 @@ def main():
         # use temp dir
         with tempfile.TemporaryDirectory() as work_dir:
             # unzip input
-            input_zip_path = Path(work_dir.name, input_zip.name)
+            input_zip_path = Path(work_dir, input_zip.name)
             with open(str(input_zip_path), "wb") as f:
                 f.write(input_zip.getvalue())
 
             try:
-                output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), input_zip_path)
+                output_zip_path = base_app.auto_rig(rigger, Path(work_dir), input_zip_path)
             except base_app.NoModelInZipException:
                 st.error(f"No obj file found in f{input_zip.name}!")
                 st.stop()
@@ -73,9 +72,9 @@ def main():
 
     # present result
     st.download_button(
-        label=f"Download {input_zip.file_name}",
+        label=f"Download {input_zip.name}",
         data=output_zip_data,
-        file_name=input_zip.file_name,
+        file_name=input_zip.name,
         mime="application/octet-stream",
     )
 

@@ -33,7 +33,7 @@ def open_project_rig() -> AsyncProjectRig:
     return project_rig
 
 
-def auto_rig(rigger: ProjectRig, work_dir: Path, input_zip_path: Path) -> Path:
+def auto_rig(rigger: AsyncProjectRig, work_dir: Path, input_zip_path: Path) -> Path:
     input_path = Path(work_dir, "input")
     output_path = Path(work_dir, "output")
 
