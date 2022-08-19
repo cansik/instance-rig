@@ -40,7 +40,7 @@ if __name__ == "__main__":
     model = gr.File()
 
     demo = gr.Interface(
-        fn=rig_model, inputs=obj_zip, outputs=model, interpretation="default"
+        fn=rig_model, inputs=obj_zip, outputs=model, interpretation="default", title="Project Rig"
     )
 
     demo.launch(server_port=args.port)
