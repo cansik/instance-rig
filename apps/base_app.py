@@ -37,6 +37,9 @@ def auto_rig(rigger: AsyncProjectRig, work_dir: Path, input_zip_path: Path) -> P
     input_path = Path(work_dir, "input")
     output_path = Path(work_dir, "output")
 
+    if output_path.exists():
+        shutil.rmtree(str(output_path))
+
     os.makedirs(str(output_path))
 
     # unzip input
