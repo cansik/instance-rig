@@ -41,7 +41,11 @@ def auto_rig(rigger: AsyncProjectRig, work_dir: Path, input_zip_path: Path) -> P
 
     # unzip input
     unzip(str(input_zip_path), str(input_path))
-    os.remove(input_zip_path)
+
+    try:
+        os.remove(input_zip_path)
+    except PermissionError:
+        pass
 
     # find obj
     objs = get_files_in_path(input_path, "*.obj", recursive=True)
