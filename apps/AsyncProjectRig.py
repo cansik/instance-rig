@@ -33,7 +33,14 @@ class AsyncProjectRig:
 
         while self.running:
             task = self.input_queue.get()
-            rig = self.rigger.auto_rig(task.input_path, task.output_path)
+
+            try:
+                rig = self.rigger.auto_rig(task.input_path, task.output_path)
+            except Exception as ex:
+                print(f"Rigging error: {ex}")
+                self.output_queue.put(None)
+                continue
+
             task.rig = rig
 
             # todo: solve this with a working semaphore
