@@ -31,7 +31,6 @@ class ProjectRig:
         self.muke_config = MukeConfiguration()
         self.muke = Muke(self.body_pix, resolution=1024, display=False, debug=False)
 
-        # todo: single render view with raycast from camera perspective (to get back vertex)
         self.render_views = [DetectionView("Front", rotation=0)]
 
         self._mesh: Optional[o3d.geometry.TriangleMesh] = None
@@ -207,8 +206,6 @@ class ProjectRig:
             self._calculate_world_rotation(right, forward, up, child)
 
     def generate_skin(self, root_joint: Joint) -> Tuple[np.ndarray, np.ndarray]:
-        # todo: maybe use texture for a better mapping (or orthogonal rendering)
-
         seg_result_pkl_file = f"{self._generic_out_path}{_SEG_RESULT_PKL_PATH}"
         seg_input_pkl_file = f"{self._generic_out_path}{_SEG_INPUT_PKL_PATH}"
         if not self.skip_prediction or not os.path.exists(seg_result_pkl_file):
@@ -283,7 +280,7 @@ class ProjectRig:
         # joint_map = joint_map.astype(np.uint64) / 255.0
 
         # apply blur for edge smoothing
-        # joint_map = cv2.blur(joint_map, (5, 5))
+        # joint_map = cv2.blur(joint_map, (20, 20))
 
         # todo: use object mask to fix jumping over white => object mask: image[image == 0]
 
