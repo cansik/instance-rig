@@ -133,3 +133,4 @@ venv*
 media
 .DS_Store
 *.pkl
+*.bak
