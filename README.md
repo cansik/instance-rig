@@ -31,7 +31,7 @@ pip install tf-bodypix --no-deps
 ## Usage
 
 ```
-project-rig media/frame0000.obj ./ --debug
+instance-rig media/frame0000.obj ./ --debug
 ```
 
 ## About
