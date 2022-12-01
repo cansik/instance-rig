@@ -1,7 +1,7 @@
 import open3d as o3d
 
-from projectrig import _io, _gltf
-from projectrig.model.Rig import Rig
+from instancerig import _io, _gltf
+from instancerig.model.Rig import Rig
 
 file_name = "media/frame0000"
 

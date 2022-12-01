@@ -10,18 +10,18 @@ from apps import base_app
 from pathlib import Path
 
 import streamlit as st
-from apps.AsyncProjectRig import AsyncProjectRig
-from projectrig._utils import Watch
+from apps.AsyncInstanceRig import AsyncInstanceRig
+from instancerig._utils import Watch
 
 
 @st.cache(allow_output_mutation=True)
-def open_project_rig() -> AsyncProjectRig:
+def open_project_rig() -> AsyncInstanceRig:
     return base_app.open_project_rig()
 
 
 def main():
     st.set_page_config(
-        page_title="Projected Auto Rigger",
+        page_title="Instance Rig",
         page_icon="",
         layout="centered",
         initial_sidebar_state="collapsed",
@@ -30,8 +30,8 @@ def main():
         }
     )
 
-    st.header("Projected Auto Rigger")
-    st.write("Auto-rig your digital avatar by using the project-rig method.")
+    st.header("Instance Rig")
+    st.write("Auto-rig your digital avatar by using the instance-rig method.")
 
     input_zip = st.file_uploader("Upload your model as a zip file (obj Format)", type=["zip"],
                                  help="Best results can be achieved by uploading a human in the A-pose.")

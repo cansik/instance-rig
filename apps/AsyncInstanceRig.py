@@ -3,9 +3,9 @@ from functools import partial
 from multiprocessing import Process, Queue
 from typing import Optional
 
-from projectrig import _gltf
-from projectrig.ProjectRig import ProjectRig
-from projectrig.model.Rig import Rig
+from instancerig import _gltf
+from instancerig.InstanceRig import InstanceRig
+from instancerig.model.Rig import Rig
 
 
 @dataclass
@@ -15,10 +15,10 @@ class RigTask:
     rig: Optional[Rig] = None
 
 
-class AsyncProjectRig:
+class AsyncInstanceRig:
     def __init__(self):
         self.running = True
-        self.rigger: Optional[ProjectRig] = None
+        self.rigger: Optional[InstanceRig] = None
         self.input_queue: Queue[RigTask] = Queue()
         self.output_queue: Queue[Rig] = Queue()
 
@@ -28,7 +28,7 @@ class AsyncProjectRig:
         self.process.start()
 
     def _main_loop(self):
-        self.rigger = ProjectRig()
+        self.rigger = InstanceRig()
         self.rigger.export_method = partial(_gltf.export, as_glb=True)
 
         while self.running:

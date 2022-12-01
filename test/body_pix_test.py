@@ -1,6 +1,6 @@
 import cv2
 
-from projectrig.BodyPixDetector import BodyPixDetector
+from instancerig.BodyPixDetector import BodyPixDetector
 
 image = cv2.imread("media/human.jpg")
 

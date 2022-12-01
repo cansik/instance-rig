@@ -4,8 +4,8 @@ import numpy as np
 import open3d as o3d
 from muke.model.KeyPoint3 import KeyPoint3
 
-from projectrig.model import Vector
-from projectrig.model.Joint import Joint
+from instancerig.model import Vector
+from instancerig.model.Joint import Joint
 
 
 COLOR_SEQUENCE = [

@@ -2,8 +2,8 @@ from typing import List, Optional, Tuple, Sequence
 
 import numpy as np
 
-from projectrig.BodyPixMapping import BodyPixPartMapping
-from projectrig.model import Vector
+from instancerig.BodyPixMapping import BodyPixPartMapping
+from instancerig.model import Vector
 
 
 class Joint:

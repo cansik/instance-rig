@@ -6,9 +6,9 @@ from typing import Optional
 from rich.console import Console
 from rich.status import Status
 
-from projectrig import _gltf, _collada
-from projectrig.ProjectRig import ProjectRig
-from projectrig._utils import Watch
+from instancerig import _gltf, _collada
+from instancerig.InstanceRig import InstanceRig
+from instancerig._utils import Watch
 
 console = Console()
 status: Optional[Status] = None
@@ -24,7 +24,7 @@ FORMAT_OPTIONS = {
 
 
 def parse_arguments():
-    a = argparse.ArgumentParser(prog="project-rig",
+    a = argparse.ArgumentParser(prog="instance-rig",
                                 description="A utility to create rigs out of 3d human models.")
     a.add_argument("input", type=str, help="Path to the mesh (*.obj) file.")
     a.add_argument("--output", type=str, help="Result file.")
@@ -73,10 +73,10 @@ def on_progress(step_name: Optional[str] = None):
 def main():
     args = parse_arguments()
 
-    console.print("Project-Rig", style="bold green")
+    console.print("Instance-Rig", style="bold green")
 
     watch.start()
-    project_rig = ProjectRig()
+    project_rig = InstanceRig()
     project_rig.on_progress = on_progress
     project_rig.configurate(args)
 

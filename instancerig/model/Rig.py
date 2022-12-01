@@ -1,6 +1,6 @@
 import numpy as np
 
-from projectrig.model.Joint import Joint
+from instancerig.model.Joint import Joint
 
 
 class Rig:

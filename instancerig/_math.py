@@ -1,8 +1,6 @@
-import math
-
 import numpy as np
 
-from projectrig.model import Vector
+from instancerig.model import Vector
 
 
 def interpolate(a: Vector, b: Vector, t: float) -> Vector:

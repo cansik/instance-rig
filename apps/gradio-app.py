@@ -6,9 +6,9 @@ from typing import Optional
 import gradio as gr
 
 from apps import base_app
-from apps.AsyncProjectRig import AsyncProjectRig
+from apps.AsyncInstanceRig import AsyncInstanceRig
 
-rigger: Optional[AsyncProjectRig] = None
+rigger: Optional[AsyncInstanceRig] = None
 
 work_dir = tempfile.TemporaryDirectory()
 

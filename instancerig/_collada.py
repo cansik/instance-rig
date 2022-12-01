@@ -2,7 +2,7 @@ import numpy as np
 import open3d as o3d
 from collada import Collada, geometry, material, scene, source
 
-from projectrig.model.Rig import Rig
+from instancerig.model.Rig import Rig
 
 
 def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig):

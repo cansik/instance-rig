@@ -11,20 +11,20 @@ from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
 from tf_bodypix.model import BodyPixResultWrapper
 
-from projectrig import _math, _vision, _io, _gltf, _preview
-from projectrig.BodyPixDetector import BodyPixDetector
-from projectrig.BodyPixMapping import BodyPixPartMapping as pa
-from projectrig.BodyPixMapping import BodyPixPoseMapping as pm
-from projectrig.model import Vector
-from projectrig.model.Joint import Joint
-from projectrig.model.Rig import Rig
+from instancerig import _math, _vision, _io, _gltf, _preview
+from instancerig.BodyPixDetector import BodyPixDetector
+from instancerig.BodyPixMapping import BodyPixPartMapping as pa
+from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
+from instancerig.model import Vector
+from instancerig.model.Joint import Joint
+from instancerig.model.Rig import Rig
 
 _KEYPOINTS_PKL_PATH = "_keypoints.pkl"
 _SEG_RESULT_PKL_PATH = "_segresult.pkl"
 _SEG_INPUT_PKL_PATH = "_seginput.pkl"
 
 
-class ProjectRig:
+class InstanceRig:
     def __init__(self):
         self.body_pix = BodyPixDetector()
 

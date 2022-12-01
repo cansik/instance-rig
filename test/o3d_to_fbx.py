@@ -1,7 +1,7 @@
 import open3d as o3d
 
-from projectrig import _io
-from projectrig.model.Rig import Rig
+from instancerig import _io
+from instancerig.model.Rig import Rig
 
 import smallfbx as sfbx
 

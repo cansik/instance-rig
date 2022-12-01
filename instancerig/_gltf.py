@@ -6,9 +6,9 @@ import pygltflib
 from volumesh import Volumesh
 from volumesh.GLTFMeshSequence import GLTFMeshSequence
 
-from projectrig import _math
-from projectrig.model.Joint import Joint
-from projectrig.model.Rig import Rig
+from instancerig import _math
+from instancerig.model.Joint import Joint
+from instancerig.model.Rig import Rig
 
 MESH_NAME = "mesh"
 
@@ -92,7 +92,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
 
     # add skin
     skin = pygltflib.Skin(
-        name="ProjectRigSkin",
+        name="InstanceRigSkin",
         joints=joint_ids,
         inverseBindMatrices=inverse_bind_matrices_id
     )

@@ -4,8 +4,7 @@ import shutil
 from pathlib import Path
 from typing import Optional, Sequence
 
-from apps.AsyncProjectRig import AsyncProjectRig
-from projectrig.ProjectRig import ProjectRig
+from apps.AsyncInstanceRig import AsyncInstanceRig
 
 
 class NoModelInZipException(Exception):
@@ -27,13 +26,13 @@ def unzip(zip_file_path: str, target_dir: str):
     shutil.unpack_archive(zip_file_path, target_dir, "zip")
 
 
-def open_project_rig() -> AsyncProjectRig:
-    project_rig = AsyncProjectRig()
+def open_project_rig() -> AsyncInstanceRig:
+    project_rig = AsyncInstanceRig()
     project_rig.start()
     return project_rig
 
 
-def auto_rig(rigger: AsyncProjectRig, work_dir: Path, input_zip_path: Path) -> Path:
+def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path) -> Path:
     input_path = Path(work_dir, "input")
     output_path = Path(work_dir, "output")
 
