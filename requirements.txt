@@ -1,6 +1,4 @@
---find-links https://github.com/cansik/data-storage/releases/tag/packages
-
-muke>=0.2.0b1
+muke>=0.2.1
 rich
 
 # bodypix
@@ -13,7 +11,7 @@ tfjs-graph-converter==1.4.2
 tf-bodypix==0.4.0
 
 
-open3d
+open3d>=0.16.0
 opencv-python
 
 numba
