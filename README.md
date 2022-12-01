@@ -34,5 +34,23 @@ pip install tf-bodypix --no-deps
 instance-rig media/frame0000.obj ./ --debug
 ```
 
+## Help
+
+```
+usage: instance-rig [-h] [--output OUTPUT] [--debug] [--skip-prediction] input
+
+A utility to create rigs out of 3d human models.
+
+positional arguments:
+  input              Path to the mesh (*.obj) file.
+
+optional arguments:
+  -h, --help         show this help message and exit
+  --output OUTPUT    Result file.
+  --debug            Shows debug frames and information (default: False)
+  --skip-prediction  Try's to skip prediction and use results from pkl
+                     (default: False)
+```
+
 ## About
 Copyright (c) 2022 Florian Bruggisser
