@@ -7,7 +7,7 @@
 ## Installation
 
 ```
-pip install -e .
+pip install instance-rig
 ```
 
 ### Mac Apple Silicon (M1)
