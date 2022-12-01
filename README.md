@@ -1,4 +1,4 @@
-# Project-Rig
+# Instance-Rig
 3D Human pose auto rigging by using 2d projections and pose detection.
 
 ![image](https://user-images.githubusercontent.com/5220162/165348499-e2a2bce5-7ad8-4461-a49d-b4c25184d250.png)
@@ -7,7 +7,7 @@
 ## Installation
 
 ```
-pip install project-rig
+pip install -e .
 ```
 
 ### Mac Apple Silicon (M1)
