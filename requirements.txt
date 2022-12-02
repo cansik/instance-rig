@@ -1,12 +1,15 @@
 muke>=0.2.1
 rich
+protobuf==3.20.1
 
 # bodypix
-# tf-bodypix[tf, tfjs]; platform_system != "Darwin"
+tensorflow-macos; platform_system == "Darwin"
+tensorflow-metal; platform_system == "Darwin"
+tensorflow==2.8.0; platform_system != "Darwin"
 
-tensorflow==2.8.0
-tensorflow-estimator==2.8.0
-tensorflowjs==3.13.0
+# tensorflow-estimator==2.8.0
+# tensorflowjs==3.13.0
+https://github.com/cansik/data-storage/releases/download/packages/tensorflowjs-3.13.0-py3-none-any.whl
 tfjs-graph-converter==1.4.2
 tf-bodypix==0.4.0
 
