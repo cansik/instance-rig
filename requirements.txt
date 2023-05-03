@@ -1,3 +1,4 @@
+numpy<=1.22.5
 muke>=0.2.1
 rich
 protobuf==3.20.1
