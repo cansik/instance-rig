@@ -46,5 +46,5 @@ if __name__ == "__main__":
         analytics_enabled=False, allow_flagging="never"
     )
 
-    demo.launch(server_port=args.port)
+    demo.launch(server_name="0.0.0.0", server_port=args.port)
     work_dir.cleanup()
