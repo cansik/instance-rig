@@ -1,6 +1,11 @@
+import sys
+from pathlib import Path
+
+# this fixes streamlit to check for parent path
+sys.path.append(str(Path(__file__).parent.parent.absolute()))
+
 import argparse
 import tempfile
-from pathlib import Path
 from typing import Optional
 
 import gradio as gr
