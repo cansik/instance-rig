@@ -24,7 +24,10 @@ def extract_largest_roi(image: np.ndarray, black_bg: bool = False) -> Tuple[np.n
 
 
 def extract_mask(image: np.ndarray, is_black_bg: bool = False, margin: int = 0) -> np.ndarray:
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    if len(image.shape) == 2 or image.shape[2] == 1:
+        gray = image
+    else:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     if is_black_bg:
         ret, binary = cv2.threshold(gray, 0 + margin, 255, cv2.THRESH_BINARY)
     else:
