@@ -39,6 +39,8 @@ class InstanceRig:
 
         self.store_predictions: bool = False
         self.skip_prediction: bool = False
+        self.smooth_weights: bool = False
+        self.smooth_weights_factor: int = 20
         self.debug: bool = False
 
         self.export_method: Callable[[str, o3d.geometry.TriangleMesh, Rig], None] = _gltf.export
@@ -49,6 +51,8 @@ class InstanceRig:
         self.debug = args.debug
         self.skip_prediction = args.skip_prediction
         self.export_method = args.export_method
+        self.smooth_weights = args.smooth_weights
+        self.smooth_weights_factor = args.smooth_weights_factor
 
     def _update_progress(self, step_name: str):
         if self.on_progress is not None:
@@ -264,8 +268,7 @@ class InstanceRig:
 
         return joint_ids, weights
 
-    @staticmethod
-    def _generate_joint_map(joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
+    def _generate_joint_map(self, joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
         joint_map = np.zeros(shape=combined_part_map.shape, dtype=np.float)
 
         for part_id in joint.body_parts:
@@ -280,7 +283,8 @@ class InstanceRig:
         # joint_map = joint_map.astype(np.uint64) / 255.0
 
         # apply blur for edge smoothing
-        # joint_map = cv2.blur(joint_map, (20, 20))
+        if self.smooth_weights:
+            joint_map = cv2.blur(joint_map, (self.smooth_weights_factor, self.smooth_weights_factor))
 
         # todo: use object mask to fix jumping over white => object mask: image[image == 0]
 

@@ -29,6 +29,9 @@ def parse_arguments():
     a.add_argument("input", type=str, help="Path to the mesh (*.obj) file.")
     a.add_argument("--output", type=str, help="Result file.")
 
+    a.add_argument("--smooth-weights", action="store_true", help="Smooth weight painting weights.")
+    a.add_argument("--smooth-weights-factor", type=int, default=20, help="Weight painting filter size.")
+
     a.add_argument("--debug", action='store_true',
                    help="Shows debug frames and information (default: False)")
     a.add_argument("--skip-prediction", action='store_true',
