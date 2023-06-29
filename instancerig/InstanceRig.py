@@ -127,9 +127,9 @@ class InstanceRig:
         # create individual joints
         hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2),
                     body_parts=[pa.TorsoFront, pa.TorsoBack])
-        spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
-        spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
-        spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
+        spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5), body_parts=[pa.Spine1])
+        spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7), body_parts=[pa.Spine2])
+        spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9), body_parts=[pa.Spine3])
 
         neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5), body_parts=[pa.Neck])
         head = Joint("head", p(pm.Nose), body_parts=[pa.RightFace, pa.LeftFace])
@@ -223,12 +223,15 @@ class InstanceRig:
             result: BodyPixResultWrapper = _io.load_object(seg_result_pkl_file)
             image: np.ndarray = _io.load_object(seg_input_pkl_file)
 
-        mask = result.get_mask(0)
-        part_map = result.get_scaled_part_segmentation(mask)
-        colored_mask = result.get_colored_part_mask(mask).astype(np.uint8)
+        full_mask = result.get_mask(0)
+        body_mask = result.get_mask(0.1)
+        body_mask = np.squeeze(np.array(body_mask, dtype=np.uint8))
+        part_map = result.get_scaled_part_segmentation(full_mask)
+        colored_mask = result.get_colored_part_mask(full_mask).astype(np.uint8)
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
+        body_part_mask = _vision.extract_roi(body_mask, (x, y, xw - x, yh - y), copy=True)
 
         if self.debug:
             cv2.imshow("Body Part Segmentation", body)
@@ -242,7 +245,15 @@ class InstanceRig:
         uv = np.column_stack([u, v])
 
         # generate new maps based on existing ones
-        # self._create_additional_map(body_part_map, pa.Neck, (pa.LeftFace, pa.RightFace), min_y=0.75, max_y=1.0)
+        self._create_additional_map(body_part_map, body_part_mask, pa.Neck,
+                                    (pa.LeftFace, pa.RightFace), min_y=0.9, max_y=1.0)
+
+        self._create_additional_map(body_part_map, body_part_mask, pa.Spine3,
+                                    (pa.TorsoFront, pa.TorsoBack), min_y=0, max_y=0.25)
+        self._create_additional_map(body_part_map, body_part_mask, pa.Spine2,
+                                    (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.33)
+        self._create_additional_map(body_part_map, body_part_mask, pa.Spine1,
+                                    (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.5)
 
         if self.debug:
             # display body part map
@@ -303,11 +314,15 @@ class InstanceRig:
 
         return joint_map
 
-    def _create_additional_map(self, body_part_map: np.ndarray, new_map: pa, body_parts: Sequence[pa],
+    def _create_additional_map(self, body_part_map: np.ndarray, body_part_mask: np.ndarray,
+                               new_map_id: int, body_parts: Sequence[int],
                                min_x: float = 0, max_x: float = 1, min_y: float = 0, max_y: float = 1):
         # extract body part maps
-        body_parts_ids = np.array([p.value for p in body_parts])
-        joint_map_condition = np.any(body_part_map[:, :, np.newaxis] == body_parts_ids, axis=2)
+        body_parts_ids = np.array(body_parts)
+
+        masked_body_part_map = body_part_map.copy()
+        masked_body_part_map[body_part_mask == 0] = 254
+        joint_map_condition = np.any(masked_body_part_map[:, :, np.newaxis] == body_parts_ids, axis=2)
 
         joint_map = np.zeros(shape=body_part_map.shape, dtype=np.uint8)
         joint_map[joint_map_condition] = 255
@@ -327,13 +342,13 @@ class InstanceRig:
 
         # draw rectangle (with regards to min and max)
         new_part_map = np.zeros(shape=body_part_map.shape, dtype=np.uint8)
-        cv2.rectangle(new_part_map, (x_tl, y_tl), (x_br, y_br), color=new_map.value, thickness=-1)
+        cv2.rectangle(new_part_map, (x_tl, y_tl), (x_br, y_br), color=new_map_id, thickness=-1)
 
         # mask rectangle with original contour
         new_part_map = cv2.bitwise_and(new_part_map, new_part_map, mask=joint_map)
 
         # draw masked rectangle onto body_part_map
-        body_part_map[new_part_map > 0] = new_map.value
+        body_part_map[new_part_map > 0] = new_map_id
 
     @staticmethod
     @jit(nopython=True)
