@@ -31,7 +31,7 @@ class InstanceRig:
         self.muke_config = MukeConfiguration()
         self.muke = Muke(self.body_pix, resolution=1024, display=False, debug=False)
 
-        self.render_views = [DetectionView("Front", rotation=0)]
+        self.render_views = [DetectionView("Front", rotation=0, infinite_ray=True)]
 
         self._mesh: Optional[o3d.geometry.TriangleMesh] = None
 
