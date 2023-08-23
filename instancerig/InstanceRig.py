@@ -9,7 +9,7 @@ from muke.model.DetectionView import DetectionView
 from muke.model.KeyPoint3 import KeyPoint3
 from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
-from tf_bodypix.model import BodyPixResultWrapper
+from vg_bodypix.BodyPixPose import BodyPixPose
 
 from instancerig import _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
@@ -209,19 +209,19 @@ class InstanceRig:
         seg_result_pkl_file = f"{self._generic_out_path}{_SEG_RESULT_PKL_PATH}"
         seg_input_pkl_file = f"{self._generic_out_path}{_SEG_INPUT_PKL_PATH}"
         if not self.skip_prediction or not os.path.exists(seg_result_pkl_file):
-            result: BodyPixResultWrapper = self.body_pix.result
+            result: BodyPixPose = self.body_pix.result
             image: np.ndarray = self.body_pix.image
 
             if self.store_predictions:
                 _io.save_object(seg_result_pkl_file, result)
                 _io.save_object(seg_input_pkl_file, image)
         else:
-            result: BodyPixResultWrapper = _io.load_object(seg_result_pkl_file)
+            result: BodyPixPose = _io.load_object(seg_result_pkl_file)
             image: np.ndarray = _io.load_object(seg_input_pkl_file)
 
-        mask = result.get_mask(0)
-        part_map = result.get_scaled_part_segmentation(mask)
-        colored_mask = result.get_colored_part_mask(mask).astype(np.uint8)
+        mask = result.mask
+        part_map = result.segmentation_masks
+        colored_mask = result.get_colored_segmentation_masks().astype(np.uint8)
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
@@ -240,10 +240,10 @@ class InstanceRig:
         if self.debug:
             body_colored_mask = _vision.extract_roi(colored_mask, (x, y, xw - x, yh - y), copy=True)
 
-            cv2.imshow("Body Colored Mask", body_colored_mask)
+            # cv2.imshow("Body Colored Mask", body_colored_mask)
 
-            colors = self._create_part_colors(body_colored_mask, uv)
-            self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
+            # colors = self._create_part_colors(body_colored_mask, uv)
+            # self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
                                               width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)
 
@@ -266,7 +266,7 @@ class InstanceRig:
 
     @staticmethod
     def _generate_joint_map(joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
-        joint_map = np.zeros(shape=combined_part_map.shape, dtype=np.float)
+        joint_map = np.zeros(shape=combined_part_map.shape, dtype=float)
 
         for part_id in joint.body_parts:
             part_map = combined_part_map.copy()
@@ -290,7 +290,7 @@ class InstanceRig:
         return joint_map
 
     @staticmethod
-    @jit(nopython=True)
+    # @jit(nopython=True)
     def _create_skin_weights(joint_maps: np.ndarray, uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         joints_per_vertex = 4
         vertex_count = len(uv)
@@ -320,7 +320,7 @@ class InstanceRig:
         return joint_ids, weights
 
     @staticmethod
-    @jit(nopython=True)
+    # @jit(nopython=True)
     def _create_part_colors(color_map: np.ndarray, uv: np.ndarray) -> np.ndarray:
         vertex_count = len(uv)
         colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)

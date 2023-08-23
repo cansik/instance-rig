@@ -1,5 +1,5 @@
-from tf_bodypix.bodypix_js_utils.keypoints import PART_NAMES
-from tf_bodypix.bodypix_js_utils.part_channels import PART_CHANNELS
+from vg_bodypix.bodypix_js_utils.keypoints import PART_NAMES
+from vg_bodypix.bodypix_js_utils.part_channels import PART_CHANNELS
 
 
 class BodyPixPoseMapping:
