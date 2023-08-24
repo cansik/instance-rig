@@ -20,7 +20,7 @@ class AsyncInstanceRig:
         self.running = True
         self.rigger: Optional[InstanceRig] = None
         self.input_queue: Queue[RigTask] = Queue()
-        self.output_queue: Queue[Rig] = Queue()
+        self.output_queue: Queue[Optional[Rig]] = Queue()
 
         self.process = Process(daemon=True, target=self._main_loop)
 
