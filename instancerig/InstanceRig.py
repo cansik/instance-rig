@@ -61,7 +61,7 @@ class InstanceRig:
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._generic_out_path = os.path.splitext(output_path)[0]
 
-        self._mesh = o3d.io.read_triangle_mesh(input_path)
+        self._mesh: o3d.geometry.TriangleMesh = o3d.io.read_triangle_mesh(input_path)
 
         # todo: normalize and center 3d model! (front facing)
         # maybe even rotate it
