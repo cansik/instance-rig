@@ -35,7 +35,7 @@ def open_project_rig() -> AsyncInstanceRig:
 
 
 def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path) -> Path:
-    pbar = tqdm(desc=f"rigging {input_zip_path.name}", total=1)
+    pbar = tqdm(desc=f"rigging {input_zip_path}", total=1)
 
     input_path = Path(work_dir, "input")
     output_path = Path(work_dir, "output")
