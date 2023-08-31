@@ -18,7 +18,9 @@ rigger: Optional[AsyncInstanceRig] = None
 work_dir = tempfile.TemporaryDirectory()
 
 
-def rig_model(input_zip_path):
+def rig_model(input_zip_path: Path,
+              smooth_weights: bool,
+              smooth_weights_factor: int):
     output_zip_path = None
 
     def print_progress(message):
@@ -27,7 +29,8 @@ def rig_model(input_zip_path):
     rigger.on_progress = print_progress
 
     try:
-        output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), Path(input_zip_path.name))
+        output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), Path(input_zip_path.name),
+                                            smooth_weights, int(smooth_weights_factor))
     except base_app.NoModelInZipException:
         print(f"No obj file found in f{input_zip_path}!")
     except Exception as ex:
@@ -43,11 +46,17 @@ if __name__ == "__main__":
 
     rigger = base_app.open_project_rig()
 
-    obj_zip = gr.File()
-    model = gr.File()
+    # inputs
+    in_obj_zip = gr.File()
+    in_smooth_weights = gr.Checkbox(label="Smooth Weights", value=True)
+    in_smooth_weights_factor = gr.Slider(3, 100, label="Smooth Weights Factor", value=20, step=1)
+
+    # outputs
+    out_model = gr.File()
 
     demo = gr.Interface(
-        fn=rig_model, inputs=obj_zip, outputs=model, interpretation="default", title="Project Rig Web API",
+        fn=rig_model, inputs=[in_obj_zip, in_smooth_weights, in_smooth_weights_factor],
+        outputs=out_model, interpretation="default", title="Project Rig Web API",
         analytics_enabled=False, allow_flagging="never"
     )
 
