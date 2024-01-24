@@ -44,4 +44,4 @@ optional arguments:
 ```
 
 ## About
-Copyright (c) 2022 Florian Bruggisser
+Copyright (c) 2024 Florian Bruggisser

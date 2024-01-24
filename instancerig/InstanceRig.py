@@ -224,8 +224,8 @@ class InstanceRig:
             image: np.ndarray = _io.load_object(seg_input_pkl_file)
 
         body_mask = result.mask
-        part_map = result.segmentation_masks
-        colored_mask = result.get_colored_segmentation_masks().astype(np.uint8)
+        part_map = result.combined_part_map
+        colored_mask = result.colored_part_map
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
