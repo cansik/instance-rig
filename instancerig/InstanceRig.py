@@ -9,7 +9,7 @@ from muke.model.DetectionView import DetectionView
 from muke.model.KeyPoint3 import KeyPoint3
 from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
-from tf_bodypix.model import BodyPixResultWrapper
+from vg_bodypix.BodyPixPose import BodyPixPose
 
 from instancerig import _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
@@ -213,21 +213,19 @@ class InstanceRig:
         seg_result_pkl_file = f"{self._generic_out_path}{_SEG_RESULT_PKL_PATH}"
         seg_input_pkl_file = f"{self._generic_out_path}{_SEG_INPUT_PKL_PATH}"
         if not self.skip_prediction or not os.path.exists(seg_result_pkl_file):
-            result: BodyPixResultWrapper = self.body_pix.result
+            result: BodyPixPose = self.body_pix.result
             image: np.ndarray = self.body_pix.image
 
             if self.store_predictions:
                 _io.save_object(seg_result_pkl_file, result)
                 _io.save_object(seg_input_pkl_file, image)
         else:
-            result: BodyPixResultWrapper = _io.load_object(seg_result_pkl_file)
+            result: BodyPixPose = _io.load_object(seg_result_pkl_file)
             image: np.ndarray = _io.load_object(seg_input_pkl_file)
 
-        full_mask = result.get_mask(0)
-        body_mask = result.get_mask(0.1)
-        body_mask = np.squeeze(np.array(body_mask, dtype=np.uint8))
-        part_map = result.get_scaled_part_segmentation(full_mask)
-        colored_mask = result.get_colored_part_mask(full_mask).astype(np.uint8)
+        body_mask = result.mask
+        part_map = result.segmentation_masks
+        colored_mask = result.get_colored_segmentation_masks().astype(np.uint8)
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
@@ -290,7 +288,7 @@ class InstanceRig:
 
     def _generate_joint_map(self, joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
         # todo: generate joint map like additional
-        joint_map = np.zeros(shape=combined_part_map.shape, dtype=np.float)
+        joint_map = np.zeros(shape=combined_part_map.shape, dtype=float)
 
         for part_id in joint.body_parts:
             part_map = combined_part_map.copy()
