@@ -1,5 +1,5 @@
 import os.path
-from typing import Optional, Dict, Callable, Tuple
+from typing import Optional, Dict, Callable, Tuple, Sequence
 
 import cv2
 import numpy as np
@@ -9,7 +9,7 @@ from muke.model.DetectionView import DetectionView
 from muke.model.KeyPoint3 import KeyPoint3
 from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
-from vg_bodypix.BodyPixPose import BodyPixPose
+from tf_bodypix.model import BodyPixResultWrapper
 
 from instancerig import _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
@@ -31,7 +31,7 @@ class InstanceRig:
         self.muke_config = MukeConfiguration()
         self.muke = Muke(self.body_pix, resolution=1024, display=False, debug=False)
 
-        self.render_views = [DetectionView("Front", rotation=0)]
+        self.render_views = [DetectionView("Front", rotation=0, infinite_ray=True)]
 
         self._mesh: Optional[o3d.geometry.TriangleMesh] = None
 
@@ -39,6 +39,8 @@ class InstanceRig:
 
         self.store_predictions: bool = False
         self.skip_prediction: bool = False
+        self.smooth_weights: bool = False
+        self.smooth_weights_factor: int = 20
         self.debug: bool = False
 
         self.export_method: Callable[[str, o3d.geometry.TriangleMesh, Rig], None] = _gltf.export
@@ -49,6 +51,8 @@ class InstanceRig:
         self.debug = args.debug
         self.skip_prediction = args.skip_prediction
         self.export_method = args.export_method
+        self.smooth_weights = args.smooth_weights
+        self.smooth_weights_factor = args.smooth_weights_factor
 
     def _update_progress(self, step_name: str):
         if self.on_progress is not None:
@@ -57,7 +61,7 @@ class InstanceRig:
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._generic_out_path = os.path.splitext(output_path)[0]
 
-        self._mesh = o3d.io.read_triangle_mesh(input_path)
+        self._mesh: o3d.geometry.TriangleMesh = o3d.io.read_triangle_mesh(input_path)
 
         # todo: normalize and center 3d model! (front facing)
         # maybe even rotate it
@@ -123,11 +127,11 @@ class InstanceRig:
         # create individual joints
         hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2),
                     body_parts=[pa.TorsoFront, pa.TorsoBack])
-        spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5))
-        spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7))
-        spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9))
+        spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5), body_parts=[pa.Spine1])
+        spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7), body_parts=[pa.Spine2])
+        spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9), body_parts=[pa.Spine3])
 
-        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5))
+        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5), body_parts=[pa.Neck])
         head = Joint("head", p(pm.Nose), body_parts=[pa.RightFace, pa.LeftFace])
 
         left_shoulder = Joint("leftShoulder", p(pm.LeftShoulder),
@@ -209,22 +213,25 @@ class InstanceRig:
         seg_result_pkl_file = f"{self._generic_out_path}{_SEG_RESULT_PKL_PATH}"
         seg_input_pkl_file = f"{self._generic_out_path}{_SEG_INPUT_PKL_PATH}"
         if not self.skip_prediction or not os.path.exists(seg_result_pkl_file):
-            result: BodyPixPose = self.body_pix.result
+            result: BodyPixResultWrapper = self.body_pix.result
             image: np.ndarray = self.body_pix.image
 
             if self.store_predictions:
                 _io.save_object(seg_result_pkl_file, result)
                 _io.save_object(seg_input_pkl_file, image)
         else:
-            result: BodyPixPose = _io.load_object(seg_result_pkl_file)
+            result: BodyPixResultWrapper = _io.load_object(seg_result_pkl_file)
             image: np.ndarray = _io.load_object(seg_input_pkl_file)
 
-        mask = result.mask
-        part_map = result.segmentation_masks
-        colored_mask = result.get_colored_segmentation_masks().astype(np.uint8)
+        full_mask = result.get_mask(0)
+        body_mask = result.get_mask(0.1)
+        body_mask = np.squeeze(np.array(body_mask, dtype=np.uint8))
+        part_map = result.get_scaled_part_segmentation(full_mask)
+        colored_mask = result.get_colored_part_mask(full_mask).astype(np.uint8)
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
+        body_part_mask = _vision.extract_roi(body_mask, (x, y, xw - x, yh - y), copy=True)
 
         if self.debug:
             cv2.imshow("Body Part Segmentation", body)
@@ -237,13 +244,30 @@ class InstanceRig:
 
         uv = np.column_stack([u, v])
 
+        # generate new maps based on existing ones
+        self._create_additional_map(body_part_map, body_part_mask, pa.Neck,
+                                    (pa.LeftFace, pa.RightFace), min_y=0.9, max_y=1.0)
+
+        self._create_additional_map(body_part_map, body_part_mask, pa.Spine3,
+                                    (pa.TorsoFront, pa.TorsoBack), min_y=0, max_y=0.25)
+        self._create_additional_map(body_part_map, body_part_mask, pa.Spine2,
+                                    (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.33)
+        self._create_additional_map(body_part_map, body_part_mask, pa.Spine1,
+                                    (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.5)
+
         if self.debug:
+            # display body part map
+            normalized_body_part_map = cv2.normalize(body_part_map, None, 0, 255,
+                                                     cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+            im_color = cv2.applyColorMap(normalized_body_part_map, cv2.COLORMAP_TURBO)
+            cv2.imshow("Additional Body Part Map", im_color)
+
             body_colored_mask = _vision.extract_roi(colored_mask, (x, y, xw - x, yh - y), copy=True)
 
-            # cv2.imshow("Body Colored Mask", body_colored_mask)
+            cv2.imshow("Body Colored Mask", body_colored_mask)
 
-            # colors = self._create_part_colors(body_colored_mask, uv)
-            # self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
+            colors = self._create_part_colors(body_colored_mask, uv)
+            self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
                                               width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)
 
@@ -264,9 +288,9 @@ class InstanceRig:
 
         return joint_ids, weights
 
-    @staticmethod
-    def _generate_joint_map(joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
-        joint_map = np.zeros(shape=combined_part_map.shape, dtype=float)
+    def _generate_joint_map(self, joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
+        # todo: generate joint map like additional
+        joint_map = np.zeros(shape=combined_part_map.shape, dtype=np.float)
 
         for part_id in joint.body_parts:
             part_map = combined_part_map.copy()
@@ -280,7 +304,8 @@ class InstanceRig:
         # joint_map = joint_map.astype(np.uint64) / 255.0
 
         # apply blur for edge smoothing
-        # joint_map = cv2.blur(joint_map, (20, 20))
+        if self.smooth_weights:
+            joint_map = cv2.blur(joint_map, (self.smooth_weights_factor, self.smooth_weights_factor))
 
         # todo: use object mask to fix jumping over white => object mask: image[image == 0]
 
@@ -289,8 +314,44 @@ class InstanceRig:
 
         return joint_map
 
+    def _create_additional_map(self, body_part_map: np.ndarray, body_part_mask: np.ndarray,
+                               new_map_id: int, body_parts: Sequence[int],
+                               min_x: float = 0, max_x: float = 1, min_y: float = 0, max_y: float = 1):
+        # extract body part maps
+        body_parts_ids = np.array(body_parts)
+
+        masked_body_part_map = body_part_map.copy()
+        masked_body_part_map[body_part_mask == 0] = 254
+        joint_map_condition = np.any(masked_body_part_map[:, :, np.newaxis] == body_parts_ids, axis=2)
+
+        joint_map = np.zeros(shape=body_part_map.shape, dtype=np.uint8)
+        joint_map[joint_map_condition] = 255
+
+        # extract location of contour
+        mask, ys, ye, xs, xe, = _vision.extract_largest_roi(joint_map, black_bg=True)
+
+        # create size
+        w = xe - xs
+        h = ye - ys
+
+        x_tl = xs + int(round(w * min_x))
+        y_tl = ys + int(round(h * min_y))
+
+        x_br = xs + int(round(w * max_x))
+        y_br = ys + int(round(h * max_y))
+
+        # draw rectangle (with regards to min and max)
+        new_part_map = np.zeros(shape=body_part_map.shape, dtype=np.uint8)
+        cv2.rectangle(new_part_map, (x_tl, y_tl), (x_br, y_br), color=new_map_id, thickness=-1)
+
+        # mask rectangle with original contour
+        new_part_map = cv2.bitwise_and(new_part_map, new_part_map, mask=joint_map)
+
+        # draw masked rectangle onto body_part_map
+        body_part_map[new_part_map > 0] = new_map_id
+
     @staticmethod
-    # @jit(nopython=True)
+    @jit(nopython=True)
     def _create_skin_weights(joint_maps: np.ndarray, uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         joints_per_vertex = 4
         vertex_count = len(uv)
@@ -320,7 +381,7 @@ class InstanceRig:
         return joint_ids, weights
 
     @staticmethod
-    # @jit(nopython=True)
+    @jit(nopython=True)
     def _create_part_colors(color_map: np.ndarray, uv: np.ndarray) -> np.ndarray:
         vertex_count = len(uv)
         colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)

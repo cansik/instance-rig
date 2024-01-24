@@ -12,6 +12,8 @@ from instancerig.model.Rig import Rig
 class RigTask:
     input_path: str
     output_path: str
+    smooth_weights: bool = True
+    smooth_weights_factor: int = 20
     rig: Optional[Rig] = None
 
 
@@ -20,7 +22,7 @@ class AsyncInstanceRig:
         self.running = True
         self.rigger: Optional[InstanceRig] = None
         self.input_queue: Queue[RigTask] = Queue()
-        self.output_queue: Queue[Rig] = Queue()
+        self.output_queue: Queue[Optional[Rig]] = Queue()
 
         self.process = Process(daemon=True, target=self._main_loop)
 
@@ -35,6 +37,11 @@ class AsyncInstanceRig:
             task = self.input_queue.get()
 
             try:
+                # setting options
+                self.rigger.smooth_weights = task.smooth_weights
+                self.rigger.smooth_weights_factor = task.smooth_weights_factor
+
+                # rigging
                 rig = self.rigger.auto_rig(task.input_path, task.output_path)
             except Exception as ex:
                 print(f"Rigging error: {ex}")
@@ -46,8 +53,9 @@ class AsyncInstanceRig:
             # todo: solve this with a working semaphore
             self.output_queue.put(rig)
 
-    def auto_rig(self, input_path: str, output_path: str) -> Rig:
-        task = RigTask(input_path, output_path)
+    def auto_rig(self, input_path: str, output_path: str,
+                 smooth_weights: bool = True, smooth_weights_factor: int = 20) -> Rig:
+        task = RigTask(input_path, output_path, smooth_weights, smooth_weights_factor)
         self.input_queue.put(task)
         rig = self.output_queue.get()
         return rig

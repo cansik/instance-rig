@@ -4,6 +4,8 @@ import shutil
 from pathlib import Path
 from typing import Optional, Sequence
 
+from tqdm import tqdm
+
 from apps.AsyncInstanceRig import AsyncInstanceRig
 
 
@@ -32,7 +34,10 @@ def open_project_rig() -> AsyncInstanceRig:
     return project_rig
 
 
-def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path) -> Path:
+def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path,
+             smooth_weights: bool = True, smooth_weights_factor: int = 20) -> Path:
+    pbar = tqdm(desc=f"rigging {input_zip_path.name}", total=1)
+
     input_path = Path(work_dir, "input")
     output_path = Path(work_dir, "output")
 
@@ -53,6 +58,7 @@ def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path) -> 
     objs = get_files_in_path(input_path, "*.obj", recursive=True)
 
     if len(objs) == 0:
+        pbar.close()
         raise NoModelInZipException("No obj file found in zip.")
 
     input_obj_path = objs[0]
@@ -60,9 +66,11 @@ def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path) -> 
     output_file_path = Path(output_path, f"{os.path.splitext(input_obj_path.name)[0]}.glb")
 
     # run project rig
-    rigger.auto_rig(str(input_obj_path), str(output_file_path))
+    rigger.auto_rig(str(input_obj_path), str(output_file_path), smooth_weights, smooth_weights_factor)
 
     # zip output dir
     output_zip_path = input_zip_path
     create_zip(str(output_zip_path), str(output_path))
+
+    pbar.close()
     return output_zip_path

@@ -54,7 +54,7 @@ def main():
                 f.write(input_zip.getvalue())
 
             try:
-                output_zip_path = base_app.auto_rig(rigger, Path(work_dir), input_zip_path)
+                output_zip_path = base_app.auto_rig(rigger, Path(work_dir), Path(input_zip_path))
             except base_app.NoModelInZipException:
                 st.error(f"No obj file found in f{input_zip.name}!")
                 st.stop()
