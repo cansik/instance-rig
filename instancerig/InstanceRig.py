@@ -229,6 +229,10 @@ class InstanceRig:
         part_map = result.body_parts_map
         colored_mask = result.colored_part_map
 
+        # fix body part maps with small defects
+        part_map = cv2.medianBlur(part_map, 5)
+        colored_mask = cv2.medianBlur(colored_mask, 5)
+
         body, y, yh, x, xw = _vision.extract_largest_roi(image, background_color=self.background_color)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
         body_part_mask = _vision.extract_roi(body_mask, (x, y, xw - x, yh - y), copy=True)
@@ -281,7 +285,7 @@ class InstanceRig:
 
         if self.debug:
             colors = self._create_weight_colors(joint_ids, weights,
-                                                uv, np.array(_preview.COLOR_SEQUENCE, dtype=np.float64))
+                                                uv, np.array(_preview.NICE_COLOR_SEQUENCE, dtype=np.float64))
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
                                               width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)
