@@ -9,7 +9,7 @@ from vg_bodypix.BodyPixPoseEstimator import BodyPixPoseEstimator, BodyPixPoseCon
 
 class BodyPixDetector(BaseDetector):
     def __init__(self):
-        self.network = BodyPixPoseEstimator.create(BodyPixPoseConfig.RESNET_S16_480x640_FP32)
+        self.network = BodyPixPoseEstimator.create(BodyPixPoseConfig.RESNET_S16_480x640)
 
         self.image: Optional[np.ndarray] = None
         self.result: Optional[BodyPixPose] = None

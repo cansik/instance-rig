@@ -1,5 +1,5 @@
 numpy<=1.22.5
-muke>=0.2.1
+muke~=0.2.4
 rich
 
 open3d>=0.16.0

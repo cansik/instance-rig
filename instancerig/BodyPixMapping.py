@@ -1,5 +1,4 @@
-from vg_bodypix.bodypix_js_utils.keypoints import PART_NAMES
-from vg_bodypix.bodypix_js_utils.part_channels import PART_CHANNELS
+from vg_bodypix.vendor.types import PART_NAMES, PART_CHANNELS
 
 
 class BodyPixPoseMapping:
