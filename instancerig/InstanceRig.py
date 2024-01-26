@@ -39,6 +39,9 @@ class InstanceRig:
 
         self.on_progress: Optional[Callable[[str], None]] = None
 
+        self.apply_median_fix: bool = True
+        self.median_fix_size: int = 7
+
         self.store_predictions: bool = False
         self.skip_prediction: bool = False
         self.smooth_weights: bool = False
@@ -230,8 +233,9 @@ class InstanceRig:
         colored_mask = result.colored_part_map
 
         # fix body part maps with small defects
-        part_map = cv2.medianBlur(part_map, 5)
-        colored_mask = cv2.medianBlur(colored_mask, 5)
+        if self.apply_median_fix:
+            part_map = cv2.medianBlur(part_map, self.median_fix_size)
+            colored_mask = cv2.medianBlur(colored_mask, self.median_fix_size)
 
         body, y, yh, x, xw = _vision.extract_largest_roi(image, background_color=self.background_color)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
