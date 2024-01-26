@@ -27,9 +27,11 @@ _SEG_INPUT_PKL_PATH = "_seginput.pkl"
 class InstanceRig:
     def __init__(self):
         self.body_pix = BodyPixDetector()
+        self.background_color = np.array([128, 128, 128], dtype=np.uint8)
 
         self.muke_config = MukeConfiguration()
         self.muke = Muke(self.body_pix, resolution=1024, display=False, debug=False)
+        self.muke.background_color = self.background_color.astype(float) / 255
 
         self.render_views = [DetectionView("Front", rotation=0, infinite_ray=True)]
 
@@ -227,7 +229,7 @@ class InstanceRig:
         part_map = result.body_parts_map
         colored_mask = result.colored_part_map
 
-        body, y, yh, x, xw = _vision.extract_largest_roi(image)
+        body, y, yh, x, xw = _vision.extract_largest_roi(image, background_color=self.background_color)
         body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
         body_part_mask = _vision.extract_roi(body_mask, (x, y, xw - x, yh - y), copy=True)
 

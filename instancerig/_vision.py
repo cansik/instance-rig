@@ -1,4 +1,4 @@
-from typing import Tuple
+from typing import Tuple, Sequence, Optional
 
 import cv2
 import numpy as np
@@ -15,7 +15,12 @@ def extract_largest_contour(image: np.ndarray, black_bg: bool = False) -> np.nda
     return max(contours, key=lambda c: cv2.contourArea(c))
 
 
-def extract_largest_roi(image: np.ndarray, black_bg: bool = False) -> Tuple[np.ndarray, int, int, int, int]:
+def extract_largest_roi(image: np.ndarray, black_bg: bool = False,
+                        background_color: Optional[Sequence[int]] = None) -> Tuple[np.ndarray, int, int, int, int]:
+    if background_color is not None:
+        replacement_color = np.array((0, 0, 0) if black_bg else (255, 255, 255), dtype=np.uint8)
+        image = np.where(np.all(image == background_color, axis=-1, keepdims=True), replacement_color, image)
+
     contour = extract_largest_contour(image, black_bg)
     x, y, w, h = cv2.boundingRect(contour)
 
