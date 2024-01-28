@@ -10,8 +10,8 @@ from typing import Optional
 
 import gradio as gr
 
-from apps import base_app
-from apps.AsyncInstanceRig import AsyncInstanceRig
+from instancerig.app import base_app
+from instancerig.app.AsyncInstanceRig import AsyncInstanceRig
 
 rigger: Optional[AsyncInstanceRig] = None
 
