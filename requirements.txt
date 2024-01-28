@@ -9,3 +9,5 @@ numba
 
 pycollada
 volumesh>=1.2.5
+
+visiongraph-bodypix~=0.1.0
