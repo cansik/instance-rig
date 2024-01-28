@@ -6,7 +6,7 @@ from typing import Optional, Sequence
 
 from tqdm import tqdm
 
-from apps.AsyncInstanceRig import AsyncInstanceRig
+from instancerig.app.AsyncInstanceRig import AsyncInstanceRig
 
 
 class NoModelInZipException(Exception):

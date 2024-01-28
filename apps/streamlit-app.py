@@ -6,11 +6,11 @@ sys.path.append(str(Path(__file__).parent.parent.absolute()))
 
 import tempfile
 import time
-from apps import base_app
+from instancerig.app import base_app
 from pathlib import Path
 
 import streamlit as st
-from apps.AsyncInstanceRig import AsyncInstanceRig
+from instancerig.app.AsyncInstanceRig import AsyncInstanceRig
 from instancerig._utils import Watch
 
 
