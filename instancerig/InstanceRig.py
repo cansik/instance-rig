@@ -290,7 +290,7 @@ class InstanceRig:
 
     def _generate_joint_map(self, joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
         # todo: generate joint map like additional
-        joint_map = np.zeros(shape=combined_part_map.shape, dtype=np.float)
+        joint_map = np.zeros(shape=combined_part_map.shape, dtype=float)
 
         for part_id in joint.body_parts:
             part_map = combined_part_map.copy()
