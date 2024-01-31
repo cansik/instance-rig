@@ -10,15 +10,6 @@
 pip install instance-rig
 ```
 
-### Mac Apple Silicon (M1)
-On M1 MacOS you may need some more dependencies:
-
-```
-brew install libomp
-brew install hdf5
-export HDF5_DIR="$(brew --prefix hdf5)"
-```
-
 ## Usage
 
 ```
@@ -44,4 +35,4 @@ optional arguments:
 ```
 
 ## About
-Copyright (c) 2022 Florian Bruggisser
+Copyright (c) 2024 Florian Bruggisser

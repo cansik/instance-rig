@@ -1,4 +1,4 @@
-muke>=0.2.1
+muke~=0.3.0
 rich
 
 # bodypix
