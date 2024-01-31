@@ -1,23 +1,46 @@
 import os
+from pathlib import Path
 from typing import Optional
 
 import cv2
 import numpy as np
 from muke.detector.BaseDetector import BaseDetector
 from muke.detector.KeyPoint2 import KeyPoint2
-from tf_bodypix.model import BodyPixModelWrapper, BodyPixResultWrapper
+
+import instancerig.cache
+from instancerig.model.RemoteAsset import RemoteAsset
 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 
-import tensorflow as tf
-from tf_bodypix.api import download_model, load_model, BodyPixModelPaths
+from tf_bodypix.model import BodyPixModelWrapper, BodyPixResultWrapper, ModelArchitectureNames
+from tf_bodypix.api import load_model
+
+
+class BodyPixTensorflowModel(RemoteAsset):
+    BODY_PIX_REPOSITORY_URL = "https://github.com/cansik/data-storage/releases/download/bodypix"
+    LOCAL_PATH = Path(instancerig.cache.__file__).parent
+
+    def __init__(self, model_name: str):
+        file_name = f"{model_name}.pb"
+        download_url = f"{self.BODY_PIX_REPOSITORY_URL}/{file_name}"
+        local_path = self.LOCAL_PATH.joinpath(model_name).joinpath("saved_model.pb")
+
+        super().__init__(model_name, download_url, local_path)
+
+    def get_path(self) -> Path:
+        path = super().get_path()
+        return path.parent
+
+
+BODY_PIX_RESNET_S16_480x640_TF = BodyPixTensorflowModel("bodypix-resnet50-s16-480x640")
 
 
 class BodyPixDetector(BaseDetector):
     def __init__(self):
-        self.bodypix_model: Optional[BodyPixModelWrapper] = load_model(download_model(
-            BodyPixModelPaths.MOBILENET_RESNET50_FLOAT_STRIDE_16
-        ))
+        model_path = BODY_PIX_RESNET_S16_480x640_TF.get_path()
+        self.bodypix_model: BodyPixModelWrapper = load_model(str(model_path),
+                                                             output_stride=16,
+                                                             architecture_name=ModelArchitectureNames.RESNET_50)
 
         self.image: Optional[np.ndarray] = None
         self.result: Optional[BodyPixResultWrapper] = None

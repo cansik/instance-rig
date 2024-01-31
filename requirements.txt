@@ -1,24 +1,18 @@
-numpy<=1.22.5
 muke>=0.2.1
 rich
-protobuf==3.20.1
 
 # bodypix
 tensorflow-macos; platform_system == "Darwin"
 tensorflow-metal; platform_system == "Darwin"
-tensorflow==2.8.0; platform_system != "Darwin"
+tensorflow; platform_system != "Darwin"
 
-# tensorflow-estimator==2.8.0
-# tensorflowjs==3.13.0
-https://github.com/cansik/data-storage/releases/download/packages/tensorflowjs-3.13.0-py3-none-any.whl
-tfjs-graph-converter==1.4.2
-tf-bodypix==0.4.0
-
+tf-bodypix~=0.4.2
 
 open3d>=0.16.0
 opencv-python
 
 numba
+numpy
 
 pycollada
 volumesh>=1.2.5
