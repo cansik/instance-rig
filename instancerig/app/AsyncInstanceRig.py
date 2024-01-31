@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from functools import partial
-from multiprocessing import Process, Queue
+from queue import Queue
+from threading import Thread
 from typing import Optional
 
 from instancerig import _gltf
@@ -24,7 +25,7 @@ class AsyncInstanceRig:
         self.input_queue: Queue[RigTask] = Queue()
         self.output_queue: Queue[Optional[Rig]] = Queue()
 
-        self.process = Process(daemon=True, target=self._main_loop)
+        self.process = Thread(daemon=True, target=self._main_loop)
 
     def start(self):
         self.process.start()
