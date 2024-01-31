@@ -281,7 +281,7 @@ class InstanceRig:
 
         if self.debug:
             colors = self._create_weight_colors(joint_ids, weights,
-                                                uv, np.array(_preview.COLOR_SEQUENCE, dtype=np.float64))
+                                                uv, np.array(_preview.NICE_COLOR_SEQUENCE, dtype=np.float64))
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
                                               width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)

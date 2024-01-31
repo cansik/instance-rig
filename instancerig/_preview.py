@@ -7,7 +7,6 @@ from muke.model.KeyPoint3 import KeyPoint3
 from instancerig.model import Vector
 from instancerig.model.Joint import Joint
 
-
 COLOR_SEQUENCE = [
     (230, 25, 75),
     (60, 180, 75),
@@ -28,6 +27,29 @@ COLOR_SEQUENCE = [
     (128, 128, 0),
     (255, 215, 180),
     (255, 255, 255)
+]
+
+NICE_COLOR_SEQUENCE = [
+    [51, 87, 255],  # Blue
+    [87, 255, 51],  # Green
+    [255, 102, 51],  # Red-Orange
+    [255, 51, 255],  # Pink
+    [255, 255, 51],  # Yellow
+    [255, 51, 102],  # Coral
+    [51, 153, 255],  # Sky Blue
+    [153, 51, 255],  # Purple
+    [51, 255, 255],  # Cyan
+    [255, 102, 51],  # Orange
+    [51, 255, 153],  # Mint Green
+    [204, 51, 255],  # Lavender
+    [102, 255, 51],  # Lime Green
+    [255, 51, 204],  # Magenta
+    [51, 204, 255],  # Light Blue
+    [255, 204, 51],  # Gold
+    [51, 255, 204],  # Turquoise
+    [255, 153, 51],  # Tangerine
+    [51, 255, 51],  # Bright Green
+    [255, 51, 255]  # Orchid
 ]
 
 PREVIEW_WIDTH = 720
