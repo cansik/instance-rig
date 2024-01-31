@@ -27,15 +27,16 @@ class RemoteAsset:
         try:
             self._download_file(self.download_url, temp_file_name)
         except Exception as ex:
-            logging.error(f"Could not download {self.name} from {self.download_url} into {self.local_path}")
+            logging.error(f"Could not download {self.name} from {self.download_url} into {self.local_path}: {ex}")
 
         # rename temp
         temp_file_name.rename(self.local_path)
 
-    @staticmethod
-    def _download_file(url: str, destination: Path):
+        return self.local_path
+
+    def _download_file(self, url: str, destination: Path):
         with Progress() as progress:
-            task = progress.add_task("[cyan]Downloading...", total=0)
+            task = progress.add_task(f"[cyan]Downloading {self.name}", total=0)
             response = requests.get(url, stream=True)
             if response.status_code == 200:
                 total_size = int(response.headers.get('content-length', 0))
