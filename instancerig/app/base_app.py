@@ -34,25 +34,32 @@ def open_project_rig() -> AsyncInstanceRig:
     return project_rig
 
 
-def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path,
+def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_data_path: Path,
              smooth_weights: bool = True, smooth_weights_factor: int = 20) -> Path:
-    pbar = tqdm(desc=f"rigging {input_zip_path.name}", total=1)
+    pbar = tqdm(desc=f"rigging {input_data_path.name}", total=1)
+
+    input_is_directory = input_data_path.is_dir()
 
     input_path = Path(work_dir, "input")
     output_path = Path(work_dir, "output")
+
+    if input_is_directory:
+        input_path = input_data_path
 
     if output_path.exists():
         shutil.rmtree(str(output_path))
 
     os.makedirs(str(output_path))
 
-    # unzip input
-    unzip(str(input_zip_path), str(input_path))
+    # we assume it is a zip
+    if not input_is_directory:
+        # unzip input
+        unzip(str(input_data_path), str(input_path))
 
-    try:
-        os.remove(input_zip_path)
-    except PermissionError:
-        pass
+        try:
+            os.remove(input_data_path)
+        except PermissionError:
+            pass
 
     # find obj
     objs = get_files_in_path(input_path, "*.obj", recursive=True)
@@ -69,7 +76,7 @@ def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_zip_path: Path,
     rigger.auto_rig(str(input_obj_path), str(output_file_path), smooth_weights, smooth_weights_factor)
 
     # zip output dir
-    output_zip_path = input_zip_path
+    output_zip_path = work_dir.joinpath(f"{input_data_path.stem}.zip")
     create_zip(str(output_zip_path), str(output_path))
 
     pbar.close()
