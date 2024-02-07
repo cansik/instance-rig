@@ -9,6 +9,8 @@ from muke.model.DetectionView import DetectionView
 from muke.model.KeyPoint3 import KeyPoint3
 from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
+from open3d import geometry
+from open3d.visualization import rendering
 from tf_bodypix.model import BodyPixResultWrapper
 
 from instancerig import _math, _vision, _io, _gltf, _preview
@@ -61,19 +63,28 @@ class InstanceRig:
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._generic_out_path = os.path.splitext(output_path)[0]
 
-        self._mesh: o3d.geometry.TriangleMesh = o3d.io.read_triangle_mesh(input_path)
+        # load model
+        model: rendering.TriangleMeshModel = o3d.io.read_triangle_model(input_path)
+
+        mesh_info: rendering.TriangleMeshModel.MeshInfo = model.meshes[0]
+        mesh = mesh_info.mesh
+
+        # load material if possible
+        if len(model.materials) > 0:
+            material = model.materials[mesh_info.material_idx]
+        else:
+            material = None
+
+        # check if mesh has colors or triangle normals -> otherwise calculate them
+        if not mesh.has_triangle_normals() and not mesh.has_vertex_colors() and not mesh.has_textures():
+            mesh.compute_triangle_normals()
+
+        self._mesh: o3d.geometry.TriangleMesh = mesh
 
         # todo: normalize and center 3d model! (front facing)
         # maybe even rotate it
 
-        self._update_progress("generating joints")
-        root_joint = self.generate_joints(input_path)
-
-        self._update_progress("generating skin")
-        joint_ids, weights = self.generate_skin(root_joint)
-
-        self._update_progress("writing mesh")
-        rig = Rig(root_joint, joint_ids, weights)
+        rig = self.auto_rig_model(self._mesh, material)
 
         if self.store_predictions:
             _io.save_object(f"{self._generic_out_path}.pkl", rig)
@@ -81,13 +92,26 @@ class InstanceRig:
         self.export_method(output_path, self._mesh, rig)
         return rig
 
-    def generate_joints(self, input_path: str) -> Joint:
+    def auto_rig_model(self, mesh: geometry.TriangleMesh, material: Optional[rendering.MaterialRecord] = None) -> Rig:
+        self._update_progress("generating joints")
+        root_joint = self.generate_joints(mesh, material)
+
+        self._update_progress("generating skin")
+        joint_ids, weights = self.generate_skin(root_joint)
+
+        self._update_progress("writing mesh")
+        rig = Rig(root_joint, joint_ids, weights)
+
+        return rig
+
+    def generate_joints(self, mesh: geometry.TriangleMesh,
+                        material: Optional[rendering.MaterialRecord] = None) -> Joint:
         # predict 3d points
         self.body_pix.reset()
 
         keypoints_pkl_file = f"{self._generic_out_path}{_KEYPOINTS_PKL_PATH}"
         if not self.skip_prediction or not os.path.exists(keypoints_pkl_file):
-            results = self.muke.detect_file(input_path, views=self.render_views)
+            results = self.muke.detect(mesh, views=self.render_views, material=material)
 
             if self.store_predictions:
                 _io.save_object(keypoints_pkl_file, results)
