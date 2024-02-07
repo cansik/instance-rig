@@ -79,5 +79,6 @@ def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_data_path: Path,
     output_zip_path = work_dir.joinpath(f"{input_data_path.stem}.zip")
     create_zip(str(output_zip_path), str(output_path))
 
+    pbar.update()
     pbar.close()
     return output_zip_path
