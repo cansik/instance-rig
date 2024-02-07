@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
 import cv2
 import numpy as np
@@ -55,7 +55,7 @@ class BodyPixDetector(BaseDetector):
         self.image = None
         self.result = None
 
-    def detect(self, image: np.ndarray) -> [KeyPoint2]:
+    def detect(self, image: np.ndarray) -> List[KeyPoint2]:
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         result = self.bodypix_model.predict_single(image)
 

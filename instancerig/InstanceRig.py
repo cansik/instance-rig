@@ -93,6 +93,8 @@ class InstanceRig:
         return rig
 
     def auto_rig_model(self, mesh: geometry.TriangleMesh, material: Optional[rendering.MaterialRecord] = None) -> Rig:
+        self._mesh = mesh
+
         self._update_progress("generating joints")
         root_joint = self.generate_joints(mesh, material)
 
