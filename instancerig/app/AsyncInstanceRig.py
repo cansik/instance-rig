@@ -2,7 +2,9 @@ from dataclasses import dataclass
 from functools import partial
 from queue import Queue
 from threading import Thread
-from typing import Optional
+from typing import Optional, Union
+
+from open3d import geometry
 
 from instancerig import _gltf
 from instancerig.InstanceRig import InstanceRig
@@ -11,7 +13,7 @@ from instancerig.model.Rig import Rig
 
 @dataclass
 class RigTask:
-    input_path: str
+    input_mesh: Union[str, geometry.TriangleMesh]
     output_path: str
     smooth_weights: bool = True
     smooth_weights_factor: int = 20
@@ -43,20 +45,22 @@ class AsyncInstanceRig:
                 self.rigger.smooth_weights_factor = task.smooth_weights_factor
 
                 # rigging
-                rig = self.rigger.auto_rig(task.input_path, task.output_path)
+                if isinstance(task.input_mesh, geometry.TriangleMesh):
+                    rig = self.rigger.auto_rig_model(task.input_mesh)
+                    self.rigger.export_method(task.output_path, task.input_mesh, rig)
+                else:
+                    rig = self.rigger.auto_rig(task.input_mesh, task.output_path)
             except Exception as ex:
                 print(f"Rigging error: {ex}")
                 self.output_queue.put(None)
                 continue
 
             task.rig = rig
-
-            # todo: solve this with a working semaphore
             self.output_queue.put(rig)
 
-    def auto_rig(self, input_path: str, output_path: str,
+    def auto_rig(self, input_mesh: Union[str, geometry.TriangleMesh], output_path: str,
                  smooth_weights: bool = True, smooth_weights_factor: int = 20) -> Rig:
-        task = RigTask(input_path, output_path, smooth_weights, smooth_weights_factor)
+        task = RigTask(input_mesh, output_path, smooth_weights, smooth_weights_factor)
         self.input_queue.put(task)
         rig = self.output_queue.get()
         return rig

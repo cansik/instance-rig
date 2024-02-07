@@ -2,7 +2,7 @@ import glob
 import os
 import shutil
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Optional, Sequence, Union
 
 from tqdm import tqdm
 
@@ -20,11 +20,11 @@ def get_files_in_path(path: Path, *extensions: Optional[Sequence[str]], recursiv
     return [Path(p) for p in files]
 
 
-def create_zip(zip_file_path: str, zip_dir: str):
+def create_zip(zip_file_path: Union[str, os.PathLike], zip_dir: Union[str, os.PathLike]):
     shutil.make_archive(os.path.splitext(zip_file_path)[0], "zip", zip_dir)
 
 
-def unzip(zip_file_path: str, target_dir: str):
+def unzip(zip_file_path: Union[str, os.PathLike], target_dir: Union[str, os.PathLike]):
     shutil.unpack_archive(zip_file_path, target_dir, "zip")
 
 
