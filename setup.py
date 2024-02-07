@@ -15,7 +15,7 @@ long_description = (current_dir / "README.md").read_text()
 
 setup(
     name=NAME,
-    version="1.0.0",
+    version="1.1.0",
     packages=required_packages,
     url="https://github.com/cansik/instance-rig",
     license="MIT License",
