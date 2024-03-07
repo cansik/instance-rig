@@ -11,6 +11,7 @@ from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
 from open3d import geometry
 from open3d.visualization import rendering
+from tf_bodypix.bodypix_js_utils.keypoints import PART_ID_TO_NAME
 from tf_bodypix.model import BodyPixResultWrapper
 
 from instancerig import _math, _vision, _io, _gltf, _preview
@@ -121,6 +122,12 @@ class InstanceRig:
             results = _io.load_object(keypoints_pkl_file)
 
         keypoints = {kp.index: kp for kp in results}
+
+        # check if all necessary keypoints are available
+        missing_key_points = sorted(list(set(PART_ID_TO_NAME.keys()) - set(keypoints.keys())))
+        if len(missing_key_points) > 0:
+            keypoint_names = ", ".join([f"{ki}:{PART_ID_TO_NAME[ki]}" for ki in missing_key_points])
+            raise Exception(f"Keyponts {keypoint_names} could not be detected in 3d model.")
 
         # display joints
         if self.debug:
