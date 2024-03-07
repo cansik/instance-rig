@@ -11,12 +11,11 @@ from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
 from open3d import geometry
 from open3d.visualization import rendering
-from tf_bodypix.bodypix_js_utils.keypoints import PART_ID_TO_NAME
 from tf_bodypix.model import BodyPixResultWrapper
 
 from instancerig import _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
-from instancerig.BodyPixMapping import BodyPixPartMapping as pa
+from instancerig.BodyPixMapping import BodyPixPartMapping as pa, PART_ID_TO_NAME
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
 from instancerig.model import Vector
 from instancerig.model.Joint import Joint
