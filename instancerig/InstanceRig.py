@@ -1,3 +1,4 @@
+import logging
 import os.path
 from typing import Optional, Dict, Callable, Tuple, Sequence
 
@@ -126,7 +127,7 @@ class InstanceRig:
         missing_key_points = sorted(list(set(PART_ID_TO_NAME.keys()) - set(keypoints.keys())))
         if len(missing_key_points) > 0:
             keypoint_names = ", ".join([f"{ki}:{PART_ID_TO_NAME[ki]}" for ki in missing_key_points])
-            raise Exception(f"Keyponts {keypoint_names} could not be detected in 3d model.")
+            logging.warning(f"Keyponts {keypoint_names} could not be detected in 3d model.")
 
         # display joints
         if self.debug:

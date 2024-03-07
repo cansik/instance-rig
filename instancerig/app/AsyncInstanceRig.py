@@ -63,4 +63,8 @@ class AsyncInstanceRig:
         task = RigTask(input_mesh, output_path, smooth_weights, smooth_weights_factor)
         self.input_queue.put(task)
         rig = self.output_queue.get()
+
+        if rig is None:
+            raise Exception("Could rig model!")
+
         return rig
