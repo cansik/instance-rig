@@ -1,3 +1,4 @@
+import traceback
 from dataclasses import dataclass
 from functools import partial
 from queue import Queue
@@ -52,6 +53,7 @@ class AsyncInstanceRig:
                     rig = self.rigger.auto_rig(task.input_mesh, task.output_path)
             except Exception as ex:
                 print(f"Rigging error: {ex}")
+                traceback.print_exc()
                 self.output_queue.put(None)
                 continue
 
@@ -65,6 +67,6 @@ class AsyncInstanceRig:
         rig = self.output_queue.get()
 
         if rig is None:
-            raise Exception("Could rig model!")
+            raise Exception("Could not rig model - please check previous exception.")
 
         return rig
