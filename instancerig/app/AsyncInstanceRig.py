@@ -1,3 +1,5 @@
+import queue
+import threading
 import traceback
 from dataclasses import dataclass
 from functools import partial
@@ -29,16 +31,49 @@ class AsyncInstanceRig:
         self.output_queue: Queue[Optional[Rig]] = Queue()
 
         self.process = Thread(daemon=True, target=self._main_loop)
+        self._initialized_flag = threading.Event()
+
+    def wait_for_initialisation(self, timeout: Optional[float] = None):
+        self._initialized_flag.wait(timeout)
 
     def start(self):
+        self._clear_queues()
         self.process.start()
+
+    def stop(self, wait_time: float = 60):
+        self._initialized_flag.clear()
+        self.running = False
+        self.input_queue.put(None)
+
+        if self.process.is_alive():
+            self.process.join(wait_time)
+
+    def _clear_queues(self):
+        # clear input queue
+        try:
+            while True:
+                self.input_queue.get_nowait()
+        except queue.Empty:
+            pass
+
+        # clear output queue
+        try:
+            while True:
+                self.output_queue.get_nowait()
+        except queue.Empty:
+            pass
 
     def _main_loop(self):
         self.rigger = InstanceRig()
         self.rigger.export_method = partial(_gltf.export, as_glb=True)
 
+        self._initialized_flag.set()
+
         while self.running:
             task = self.input_queue.get()
+
+            if task is None:
+                continue
 
             try:
                 # setting options
