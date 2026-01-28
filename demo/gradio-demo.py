@@ -60,7 +60,7 @@ def main():
         outputs=out_model,
         title="Instance-Rig",
         analytics_enabled=False,
-        flagging_mode="never"
+        flagging_mode="never",
     )
 
     demo.launch(server_name="0.0.0.0", server_port=args.port)
