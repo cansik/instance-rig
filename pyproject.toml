@@ -30,7 +30,7 @@ classifiers = [
     "Topic :: Multimedia :: Graphics :: 3D Modeling",
     "Topic :: Scientific/Engineering :: Image Processing",
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "muke~=0.4.0",
     "rich",
@@ -57,6 +57,11 @@ dev = [
 
 lint = [
     "ruff>=0.14.8",
+]
+
+demo = [
+    "gradio~=6.5.0",
+    "pytz>=2025.2",
 ]
 
 [tool.ruff]

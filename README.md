@@ -69,6 +69,14 @@ Rig a mesh and save it as a GLTF file with custom weight smoothing:
 instance-rig character.obj --output character.gltf --smooth-weights --smooth-weights-factor 30
 ```
 
+### Gradio
+
+To run instance-rig as a service, a basic Gradio interface is already available. It accepts zip files containing 3D assets (OBJ, MTL, and texture files), unpacks and processes the data, performs the automatic rigging, and returns the result as a zipped GLB file suitable for downstream use.
+
+```bash
+uv run --group demo demo/gradio-demo.py
+```
+
 ## Limitations
 
 * **Pose Assumption**: The system assumes the input mesh is centered and facing forward (typically +Z or -Z depending on coordinate system) in a T-pose or A-pose.

@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-# this fixes streamlit to check for parent path
+# this fixes gradio to check for parent path
 sys.path.append(str(Path(__file__).parent.parent.absolute()))
 
 import argparse
@@ -38,11 +38,12 @@ def rig_model(input_zip_path: Path, smooth_weights: bool, smooth_weights_factor:
     return output_zip_path
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="ProjectRig Web API.")
-    parser.add_argument("--port", type=int, default=7870, help="Set the port for the web server.")
+def main():
+    parser = argparse.ArgumentParser(description="Instance-Rig Web API.")
+    parser.add_argument("--port", type=int, default=7860, help="Set the port for the web server.")
     args = parser.parse_args()
 
+    global rigger
     rigger = base_app.open_project_rig()
 
     # inputs
@@ -57,11 +58,14 @@ if __name__ == "__main__":
         fn=rig_model,
         inputs=[in_obj_zip, in_smooth_weights, in_smooth_weights_factor],
         outputs=out_model,
-        interpretation="default",
-        title="Project Rig Web API",
+        title="Instance-Rig",
         analytics_enabled=False,
-        allow_flagging="never",
+        flagging_mode="never"
     )
 
     demo.launch(server_name="0.0.0.0", server_port=args.port)
     work_dir.cleanup()
+
+
+if __name__ == "__main__":
+    main()
