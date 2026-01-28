@@ -6,7 +6,6 @@ import pygltflib
 from volumesh import Volumesh
 from volumesh.GLTFMeshSequence import GLTFMeshSequence
 
-from instancerig import _math
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
@@ -49,8 +48,7 @@ def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig, as_glb: 
         gltf.save_json(output_path)
 
 
-def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
-                   rig: Rig) -> pygltflib.GLTF2:
+def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2:
     sequence = GLTFMeshSequence()
     gltf = sequence.gltf
 
@@ -84,18 +82,14 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh,
     # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_020_Skins.md
 
     # add bind matrices
-    gltf_bind_matrices = np.stack([j.inverse_bind_matrix.flatten(order='F') for j in list(rig.root_joint)])
+    gltf_bind_matrices = np.stack([j.inverse_bind_matrix.flatten(order="F") for j in list(rig.root_joint)])
 
     gltf_bind_matrices = np.float32(gltf_bind_matrices)
     inverse_bind_matrices_id = len(gltf.accessors)
     _add_vector_data(sequence, gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4, target=None)
 
     # add skin
-    skin = pygltflib.Skin(
-        name="InstanceRigSkin",
-        joints=joint_ids,
-        inverseBindMatrices=inverse_bind_matrices_id
-    )
+    skin = pygltflib.Skin(name="InstanceRigSkin", joints=joint_ids, inverseBindMatrices=inverse_bind_matrices_id)
     skin_id = len(gltf.skins)
     gltf.skins.append(skin)
     mesh_node.skin = skin_id
@@ -134,15 +128,27 @@ def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh):
     textures = [np.asarray(tex) for tex in mesh.textures if not tex.is_empty()]
     texture = textures[0] if len(textures) > 0 else None
 
-    sequence.append_mesh(points, triangles, colors, normals, vertex_uvs, texture,
-                         name=name, compressed=False,
-                         jpeg_textures=False, jpeg_quality=100)
+    sequence.append_mesh(
+        points,
+        triangles,
+        colors,
+        normals,
+        vertex_uvs,
+        texture,
+        name=name,
+        compressed=False,
+        jpeg_textures=False,
+        jpeg_quality=100,
+    )
 
 
-def _add_vector_data(sequence: GLTFMeshSequence, array: np.ndarray,
-                     component_type: int = pygltflib.FLOAT,
-                     type: int = pygltflib.VEC3,
-                     target: Optional[int] = pygltflib.ARRAY_BUFFER):
+def _add_vector_data(
+    sequence: GLTFMeshSequence,
+    array: np.ndarray,
+    component_type: int = pygltflib.FLOAT,
+    type: int = pygltflib.VEC3,
+    target: Optional[int] = pygltflib.ARRAY_BUFFER,
+):
     array_blob = array.tobytes()
     sequence.gltf.accessors.append(
         pygltflib.Accessor(

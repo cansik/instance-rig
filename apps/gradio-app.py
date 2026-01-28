@@ -18,9 +18,7 @@ rigger: Optional[AsyncInstanceRig] = None
 work_dir = tempfile.TemporaryDirectory()
 
 
-def rig_model(input_zip_path: Path,
-              smooth_weights: bool,
-              smooth_weights_factor: int):
+def rig_model(input_zip_path: Path, smooth_weights: bool, smooth_weights_factor: int):
     output_zip_path = None
 
     def print_progress(message):
@@ -29,8 +27,9 @@ def rig_model(input_zip_path: Path,
     rigger.on_progress = print_progress
 
     try:
-        output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), Path(input_zip_path.name),
-                                            smooth_weights, int(smooth_weights_factor))
+        output_zip_path = base_app.auto_rig(
+            rigger, Path(work_dir.name), Path(input_zip_path.name), smooth_weights, int(smooth_weights_factor)
+        )
     except base_app.NoModelInZipException:
         print(f"No obj file found in f{input_zip_path}!")
     except Exception as ex:
@@ -40,7 +39,7 @@ def rig_model(input_zip_path: Path,
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='ProjectRig Web API.')
+    parser = argparse.ArgumentParser(description="ProjectRig Web API.")
     parser.add_argument("--port", type=int, default=7870, help="Set the port for the web server.")
     args = parser.parse_args()
 
@@ -55,9 +54,13 @@ if __name__ == "__main__":
     out_model = gr.File()
 
     demo = gr.Interface(
-        fn=rig_model, inputs=[in_obj_zip, in_smooth_weights, in_smooth_weights_factor],
-        outputs=out_model, interpretation="default", title="Project Rig Web API",
-        analytics_enabled=False, allow_flagging="never"
+        fn=rig_model,
+        inputs=[in_obj_zip, in_smooth_weights, in_smooth_weights_factor],
+        outputs=out_model,
+        interpretation="default",
+        title="Project Rig Web API",
+        analytics_enabled=False,
+        allow_flagging="never",
     )
 
     demo.launch(server_name="0.0.0.0", server_port=args.port)

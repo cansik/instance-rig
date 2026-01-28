@@ -19,7 +19,7 @@ def extract_largest_roi(image: np.ndarray, black_bg: bool = False) -> Tuple[np.n
     contour = extract_largest_contour(image, black_bg)
     x, y, w, h = cv2.boundingRect(contour)
 
-    roi = image[y:y + h, x:x + w]
+    roi = image[y : y + h, x : x + w]
     return roi, y, y + h, x, x + w
 
 
@@ -38,7 +38,7 @@ def extract_mask(image: np.ndarray, is_black_bg: bool = False, margin: int = 0) 
 
 def extract_roi(image: np.ndarray, coordinates: Tuple[int, int, int, int], copy: bool = False) -> np.ndarray:
     xs, ys, w, h = coordinates
-    roi = image[ys:ys + h, xs:xs + w]
+    roi = image[ys : ys + h, xs : xs + w]
     if copy:
         return np.array(roi, copy=True)
     return roi

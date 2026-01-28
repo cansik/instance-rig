@@ -107,8 +107,9 @@ class InstanceRig:
 
         return rig
 
-    def generate_joints(self, mesh: geometry.TriangleMesh,
-                        material: Optional[rendering.MaterialRecord] = None) -> Joint:
+    def generate_joints(
+        self, mesh: geometry.TriangleMesh, material: Optional[rendering.MaterialRecord] = None
+    ) -> Joint:
         # predict 3d points
         self.body_pix.reset()
 
@@ -158,8 +159,9 @@ class InstanceRig:
         shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
 
         # create individual joints
-        hip = Joint("hip", _math.interpolate(hip_center, shoulder_center, 0.2),
-                    body_parts=[pa.TorsoFront, pa.TorsoBack])
+        hip = Joint(
+            "hip", _math.interpolate(hip_center, shoulder_center, 0.2), body_parts=[pa.TorsoFront, pa.TorsoBack]
+        )
         spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5), body_parts=[pa.Spine1])
         spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7), body_parts=[pa.Spine2])
         spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9), body_parts=[pa.Spine3])
@@ -167,10 +169,12 @@ class InstanceRig:
         neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5), body_parts=[pa.Neck])
         head = Joint("head", p(pm.Nose), body_parts=[pa.RightFace, pa.LeftFace])
 
-        left_shoulder = Joint("leftShoulder", p(pm.LeftShoulder),
-                              body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack])
-        right_shoulder = Joint("rightShoulder", p(pm.RightShoulder),
-                               body_parts=[pa.RightUpperArmFront, pa.RightUpperArmBack])
+        left_shoulder = Joint(
+            "leftShoulder", p(pm.LeftShoulder), body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack]
+        )
+        right_shoulder = Joint(
+            "rightShoulder", p(pm.RightShoulder), body_parts=[pa.RightUpperArmFront, pa.RightUpperArmBack]
+        )
 
         left_elbow = Joint("leftElbow", p(pm.LeftElbow), body_parts=[pa.LeftLowerArmFront, pa.LeftLowerArmBack])
         right_elbow = Joint("rightElbow", p(pm.RightElbow), body_parts=[pa.RightLowerArmFront, pa.RightLowerArmBack])
@@ -278,20 +282,23 @@ class InstanceRig:
         uv = np.column_stack([u, v])
 
         # generate new maps based on existing ones
-        self._create_additional_map(body_part_map, body_part_mask, pa.Neck,
-                                    (pa.LeftFace, pa.RightFace), min_y=0.9, max_y=1.0)
+        self._create_additional_map(
+            body_part_map, body_part_mask, pa.Neck, (pa.LeftFace, pa.RightFace), min_y=0.9, max_y=1.0
+        )
 
-        self._create_additional_map(body_part_map, body_part_mask, pa.Spine3,
-                                    (pa.TorsoFront, pa.TorsoBack), min_y=0, max_y=0.25)
-        self._create_additional_map(body_part_map, body_part_mask, pa.Spine2,
-                                    (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.33)
-        self._create_additional_map(body_part_map, body_part_mask, pa.Spine1,
-                                    (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.5)
+        self._create_additional_map(
+            body_part_map, body_part_mask, pa.Spine3, (pa.TorsoFront, pa.TorsoBack), min_y=0, max_y=0.25
+        )
+        self._create_additional_map(
+            body_part_map, body_part_mask, pa.Spine2, (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.33
+        )
+        self._create_additional_map(
+            body_part_map, body_part_mask, pa.Spine1, (pa.TorsoFront, pa.TorsoBack), min_y=0.0, max_y=0.5
+        )
 
         if self.debug:
             # display body part map
-            normalized_body_part_map = cv2.normalize(body_part_map, None, 0, 255,
-                                                     cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+            normalized_body_part_map = cv2.normalize(body_part_map, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
             im_color = cv2.applyColorMap(normalized_body_part_map, cv2.COLORMAP_TURBO)
             cv2.imshow("Additional Body Part Map", im_color)
 
@@ -301,8 +308,9 @@ class InstanceRig:
 
             colors = self._create_part_colors(body_colored_mask, uv)
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
-            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
-                                              width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)
+            o3d.visualization.draw_geometries(
+                [self._mesh], mesh_show_wireframe=True, width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT
+            )
 
             cv2.destroyAllWindows()
 
@@ -313,11 +321,13 @@ class InstanceRig:
         joint_ids, weights = self._create_skin_weights(joint_maps, uv)
 
         if self.debug:
-            colors = self._create_weight_colors(joint_ids, weights,
-                                                uv, np.array(_preview.NICE_COLOR_SEQUENCE, dtype=np.float64))
+            colors = self._create_weight_colors(
+                joint_ids, weights, uv, np.array(_preview.NICE_COLOR_SEQUENCE, dtype=np.float64)
+            )
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
-            o3d.visualization.draw_geometries([self._mesh], mesh_show_wireframe=True,
-                                              width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT)
+            o3d.visualization.draw_geometries(
+                [self._mesh], mesh_show_wireframe=True, width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT
+            )
 
         return joint_ids, weights
 
@@ -347,9 +357,17 @@ class InstanceRig:
 
         return joint_map
 
-    def _create_additional_map(self, body_part_map: np.ndarray, body_part_mask: np.ndarray,
-                               new_map_id: int, body_parts: Sequence[int],
-                               min_x: float = 0, max_x: float = 1, min_y: float = 0, max_y: float = 1):
+    def _create_additional_map(
+        self,
+        body_part_map: np.ndarray,
+        body_part_mask: np.ndarray,
+        new_map_id: int,
+        body_parts: Sequence[int],
+        min_x: float = 0,
+        max_x: float = 1,
+        min_y: float = 0,
+        max_y: float = 1,
+    ):
         # extract body part maps
         body_parts_ids = np.array(body_parts)
 
@@ -361,7 +379,13 @@ class InstanceRig:
         joint_map[joint_map_condition] = 255
 
         # extract location of contour
-        mask, ys, ye, xs, xe, = _vision.extract_largest_roi(joint_map, black_bg=True)
+        (
+            mask,
+            ys,
+            ye,
+            xs,
+            xe,
+        ) = _vision.extract_largest_roi(joint_map, black_bg=True)
 
         # create size
         w = xe - xs
@@ -434,8 +458,9 @@ class InstanceRig:
 
     @staticmethod
     @jit(nopython=True)
-    def _create_weight_colors(joint_ids: np.ndarray, weights: np.ndarray,
-                              uv: np.ndarray, color_sequence: np.ndarray) -> np.ndarray:
+    def _create_weight_colors(
+        joint_ids: np.ndarray, weights: np.ndarray, uv: np.ndarray, color_sequence: np.ndarray
+    ) -> np.ndarray:
         vertex_count = len(uv)
         colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)
 

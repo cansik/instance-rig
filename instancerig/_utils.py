@@ -30,7 +30,7 @@ class Watch:
 
     def elapsed_str(self, correction: int = 0) -> str:
         delta = self.elapsed() - correction
-        time_info = time.strftime('%Hh %Mm %Ss {}ms'.format(delta % 1000), time.gmtime(delta / 1000.0))
+        time_info = time.strftime("%Hh %Mm %Ss {}ms".format(delta % 1000), time.gmtime(delta / 1000.0))
         return time_info
 
     def __enter__(self):

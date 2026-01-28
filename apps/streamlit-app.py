@@ -27,14 +27,17 @@ def main():
         initial_sidebar_state="collapsed",
         menu_items={
             "About": "Developed by [Immersive Arts Space](http://www.immersive-arts.ch/)",
-        }
+        },
     )
 
     st.header("Instance Rig")
     st.write("Auto-rig your digital avatar by using the instance-rig method.")
 
-    input_zip = st.file_uploader("Upload your model as a zip file (obj Format)", type=["zip"],
-                                 help="Best results can be achieved by uploading a human in the A-pose.")
+    input_zip = st.file_uploader(
+        "Upload your model as a zip file (obj Format)",
+        type=["zip"],
+        help="Best results can be achieved by uploading a human in the A-pose.",
+    )
 
     if input_zip is None:
         st.stop()
@@ -64,8 +67,9 @@ def main():
                 output_zip_data = file.read()
 
             processing_time = watch.elapsed()
-            time_info = time.strftime('%Hh %Mm %Ss {}ms'.format(processing_time % 1000),
-                                      time.gmtime(processing_time / 1000.0))
+            time_info = time.strftime(
+                "%Hh %Mm %Ss {}ms".format(processing_time % 1000), time.gmtime(processing_time / 1000.0)
+            )
 
     st.subheader("Result")
     st.success(f"Thank you for **rigging** your digital avatar. It took {time_info}")

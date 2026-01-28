@@ -34,8 +34,13 @@ def open_project_rig() -> AsyncInstanceRig:
     return project_rig
 
 
-def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_data_path: Path,
-             smooth_weights: bool = True, smooth_weights_factor: int = 20) -> Path:
+def auto_rig(
+    rigger: AsyncInstanceRig,
+    work_dir: Path,
+    input_data_path: Path,
+    smooth_weights: bool = True,
+    smooth_weights_factor: int = 20,
+) -> Path:
     pbar = tqdm(desc=f"rigging {input_data_path.name}", total=1)
 
     input_is_directory = input_data_path.is_dir()

@@ -10,7 +10,7 @@ from muke.detector.KeyPoint2 import KeyPoint2
 import instancerig.cache
 from instancerig.model.RemoteAsset import RemoteAsset
 
-os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
+os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
 from tf_bodypix.model import BodyPixModelWrapper, BodyPixResultWrapper, ModelArchitectureNames
 from tf_bodypix.api import load_model
@@ -38,9 +38,9 @@ BODY_PIX_RESNET_S16_480x640_TF = BodyPixTensorflowModel("bodypix-resnet50-s16-48
 class BodyPixDetector(BaseDetector):
     def __init__(self):
         model_path = BODY_PIX_RESNET_S16_480x640_TF.get_path()
-        self.bodypix_model: BodyPixModelWrapper = load_model(str(model_path),
-                                                             output_stride=16,
-                                                             architecture_name=ModelArchitectureNames.RESNET_50)
+        self.bodypix_model: BodyPixModelWrapper = load_model(
+            str(model_path), output_stride=16, architecture_name=ModelArchitectureNames.RESNET_50
+        )
 
         self.image: Optional[np.ndarray] = None
         self.result: Optional[BodyPixResultWrapper] = None

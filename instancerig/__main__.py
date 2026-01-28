@@ -16,26 +16,25 @@ active_step_name: str = ""
 watch = Watch()
 last_time = 0
 
-FORMAT_OPTIONS = {
-    "glb": partial(_gltf.export, as_glb=True),
-    "gltf": _gltf.export,
-    "dae": _collada.export
-}
+FORMAT_OPTIONS = {"glb": partial(_gltf.export, as_glb=True), "gltf": _gltf.export, "dae": _collada.export}
 
 
 def parse_arguments():
-    a = argparse.ArgumentParser(prog="instance-rig",
-                                description="A utility to create rigs out of 3d human models.")
+    a = argparse.ArgumentParser(
+        prog="instance-rig", description="3D Human pose auto rigging by using 2d projections and pose detection."
+    )
     a.add_argument("input", type=str, help="Path to the mesh (*.obj) file.")
     a.add_argument("--output", type=str, help="Result file.")
 
     a.add_argument("--smooth-weights", action="store_true", help="Smooth weight painting weights.")
     a.add_argument("--smooth-weights-factor", type=int, default=20, help="Weight painting filter size.")
 
-    a.add_argument("--debug", action='store_true',
-                   help="Shows debug frames and information (default: False)")
-    a.add_argument("--skip-prediction", action='store_true',
-                   help="Try's to skip prediction and use results from pkl (default: False)")
+    a.add_argument("--debug", action="store_true", help="Shows debug frames and information (default: False)")
+    a.add_argument(
+        "--skip-prediction",
+        action="store_true",
+        help="Try's to skip prediction and use results from pkl (default: False)",
+    )
 
     args = a.parse_args()
 

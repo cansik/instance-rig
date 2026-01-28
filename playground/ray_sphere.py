@@ -25,8 +25,7 @@ vertices = np.asarray(sphere.vertices)
 for triangle_id in hit_triangles:
     triangle = triangles[triangle_id]
     position = vertices[triangle[0]]
-    marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=0.01,
-                                                                                resolution=5)
+    marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=0.01, resolution=5)
     marker.translate(position)
     marker.paint_uniform_color(np.array([1.0, 0.0, 0.0]))
     meshes.append(marker)
@@ -34,8 +33,9 @@ for triangle_id in hit_triangles:
 # add ray line
 start = example_ray[:3]
 end = example_ray[:3] + example_ray[3:]
-ls = o3d.geometry.LineSet(o3d.utility.Vector3dVector(np.array([start, end])),
-                          o3d.utility.Vector2iVector(np.array([[0, 1]])))
+ls = o3d.geometry.LineSet(
+    o3d.utility.Vector3dVector(np.array([start, end])), o3d.utility.Vector2iVector(np.array([[0, 1]]))
+)
 ls.paint_uniform_color(np.array([0.0, 1.0, 0.0]))
 meshes.append(ls)
 

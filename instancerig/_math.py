@@ -4,11 +4,7 @@ from instancerig.model import Vector
 
 
 def interpolate(a: Vector, b: Vector, t: float) -> Vector:
-    return np.asarray([
-        (t * b[0]) + ((1 - t) * a[0]),
-        (t * b[1]) + ((1 - t) * a[1]),
-        (t * b[2]) + ((1 - t) * a[2])
-    ])
+    return np.asarray([(t * b[0]) + ((1 - t) * a[0]), (t * b[1]) + ((1 - t) * a[1]), (t * b[2]) + ((1 - t) * a[2])])
 
 
 def distance(a: Vector, b: Vector) -> Vector:

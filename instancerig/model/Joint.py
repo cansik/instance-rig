@@ -7,11 +7,13 @@ from instancerig.model import Vector
 
 
 class Joint:
-    def __init__(self, name: str,
-                 position: Vector = np.array([0, 0, 0], dtype=float),
-                 rotation: Vector = np.array([0, 0, 0], dtype=float),
-                 body_parts: Sequence[BodyPixPartMapping] = ()):
-
+    def __init__(
+        self,
+        name: str,
+        position: Vector = np.array([0, 0, 0], dtype=float),
+        rotation: Vector = np.array([0, 0, 0], dtype=float),
+        body_parts: Sequence[BodyPixPartMapping] = (),
+    ):
         self.id: int = -1
         self.name = name
         self.world_position = position
@@ -70,10 +72,7 @@ class Joint:
     def inverse_bind_matrix(self) -> np.ndarray:
         # todo: add rotation to the mat as well!
         p = self.world_position
-        bind_mat = np.array([[1.0, 0.0, 0.0, p[0]],
-                             [0.0, 1.0, 0.0, p[1]],
-                             [0.0, 0.0, 1.0, p[2]],
-                             [0.0, 0.0, 0.0, 1.0]])
+        bind_mat = np.array([[1.0, 0.0, 0.0, p[0]], [0.0, 1.0, 0.0, p[1]], [0.0, 0.0, 1.0, p[2]], [0.0, 0.0, 0.0, 1.0]])
 
         return np.linalg.inv(bind_mat)
 

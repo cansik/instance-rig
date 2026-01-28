@@ -26,7 +26,7 @@ COLOR_SEQUENCE = [
     (170, 255, 195),
     (128, 128, 0),
     (255, 215, 180),
-    (255, 255, 255)
+    (255, 255, 255),
 ]
 
 NICE_COLOR_SEQUENCE = [
@@ -49,7 +49,7 @@ NICE_COLOR_SEQUENCE = [
     [51, 255, 204],  # Turquoise
     [255, 153, 51],  # Tangerine
     [51, 255, 51],  # Bright Green
-    [255, 51, 255]  # Orchid
+    [255, 51, 255],  # Orchid
 ]
 
 PREVIEW_WIDTH = 720
@@ -60,8 +60,9 @@ def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9], radius=0.007):
     """
     Copyright by rig-net https://github.com/zhan-xu/RigNet/blob/master/utils/vis_utils.py
     """
-    cone = o3d.geometry.TriangleMesh.create_cone(radius=radius,
-                                                 height=np.linalg.norm(top_position - bottom_center) + 1e-6)
+    cone = o3d.geometry.TriangleMesh.create_cone(
+        radius=radius, height=np.linalg.norm(top_position - bottom_center) + 1e-6
+    )
     line1 = np.array([0.0, 0.0, 1.0])
     line2 = (top_position - bottom_center) / (np.linalg.norm(top_position - bottom_center) + 1e-6)
     v = np.cross(line1, line2)
@@ -72,14 +73,13 @@ def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9], radius=0.007):
         R = np.array([[-1, 0, 0], [0, 1, 0], [0, 0, -1]])
     T = bottom_center + 5e-3 * line2
     cone.transform(
-        np.concatenate((np.concatenate((R, T[:, np.newaxis]), axis=1), np.array([[0.0, 0.0, 0.0, 1.0]])), axis=0))
+        np.concatenate((np.concatenate((R, T[:, np.newaxis]), axis=1), np.array([[0.0, 0.0, 0.0, 1.0]])), axis=0)
+    )
     cone.paint_uniform_color(color)
     return cone
 
 
-def preview_3d_keypoints(mesh: o3d.geometry.TriangleMesh,
-                         keypoints: List[KeyPoint3],
-                         title: str = "3D KeyPoints"):
+def preview_3d_keypoints(mesh: o3d.geometry.TriangleMesh, keypoints: List[KeyPoint3], title: str = "3D KeyPoints"):
     meshes = []
 
     wireframe = o3d.geometry.LineSet.create_from_triangle_mesh(mesh)
@@ -91,15 +91,12 @@ def preview_3d_keypoints(mesh: o3d.geometry.TriangleMesh,
         marker.translate(kp.predicted_position)
         meshes.append(marker)
 
-        label: o3d.visualization.gui.Label3D()
-
     o3d.visualization.draw_geometries(meshes, window_name=title, width=PREVIEW_WIDTH, height=PREVIEW_HEIGHT)
 
 
-def render_joints(mesh: o3d.geometry.TriangleMesh,
-                  root_joint: Joint,
-                  markers: List[Vector] = None,
-                  title: str = "Joints"):
+def render_joints(
+    mesh: o3d.geometry.TriangleMesh, root_joint: Joint, markers: List[Vector] = None, title: str = "Joints"
+):
     meshes = []
     if markers is None:
         markers = []
@@ -119,7 +116,7 @@ def render_joints(mesh: o3d.geometry.TriangleMesh,
             meshes.append(draw_cone(joint.world_position, child.world_position, color=[1.0, 0.2, 0.2], radius=0.02))
 
     for marker_position in markers:
-        marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=.025)
+        marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_sphere(radius=0.025)
         marker.paint_uniform_color([1, 0.2, 0])
         marker.translate(marker_position)
         meshes.append(marker)

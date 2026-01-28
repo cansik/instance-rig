@@ -95,8 +95,13 @@ class AsyncInstanceRig:
             task.rig = rig
             self.output_queue.put(rig)
 
-    def auto_rig(self, input_mesh: Union[str, geometry.TriangleMesh], output_path: str,
-                 smooth_weights: bool = True, smooth_weights_factor: int = 20) -> Rig:
+    def auto_rig(
+        self,
+        input_mesh: Union[str, geometry.TriangleMesh],
+        output_path: str,
+        smooth_weights: bool = True,
+        smooth_weights_factor: int = 20,
+    ) -> Rig:
         task = RigTask(input_mesh, output_path, smooth_weights, smooth_weights_factor)
         self.input_queue.put(task)
         rig = self.output_queue.get()

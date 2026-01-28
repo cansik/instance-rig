@@ -1,10 +1,9 @@
-from math import inf
 from typing import Tuple
 
 import cv2
-import open3d as o3d
 import numpy as np
-import matplotlib.pyplot as plt
+import open3d as o3d
+from math import inf
 
 
 def raycast(mesh: o3d.geometry.TriangleMesh, pixel: Tuple[int, int]):
@@ -13,8 +12,7 @@ def raycast(mesh: o3d.geometry.TriangleMesh, pixel: Tuple[int, int]):
 
     print(f"MeshId: {mesh_id}")
 
-    rays = o3d.core.Tensor([[0, 0, 10, 0, 0, -10]],
-                           dtype=o3d.core.Dtype.Float32)
+    rays = o3d.core.Tensor([[0, 0, 10, 0, 0, -10]], dtype=o3d.core.Dtype.Float32)
 
     # ans = scene.cast_rays(rays)
     # print("ANS: ")
@@ -37,8 +35,14 @@ def raycast(mesh: o3d.geometry.TriangleMesh, pixel: Tuple[int, int]):
         line = []
         for x in range(0, w):
             line.append(
-                [(x / w - 0.5) * scale, (1.0 - y / h - 0.5) * scale, 50,
-                 (x / w - 0.5) * scale, (1.0 - y / h - 0.5) * scale, -50]
+                [
+                    (x / w - 0.5) * scale,
+                    (1.0 - y / h - 0.5) * scale,
+                    50,
+                    (x / w - 0.5) * scale,
+                    (1.0 - y / h - 0.5) * scale,
+                    -50,
+                ]
             )
         points.append(line)
 
@@ -48,7 +52,7 @@ def raycast(mesh: o3d.geometry.TriangleMesh, pixel: Tuple[int, int]):
 
     # We can directly pass the rays tensor to the cast_rays function.
     ans = scene.cast_rays(rays)
-    result = ans['t_hit'].numpy()
+    result = ans["t_hit"].numpy()
     result = result.reshape((512, 512))
 
     print(f"Min: {np.min(result)}, Max: {np.max(result)}")
@@ -60,11 +64,10 @@ def raycast(mesh: o3d.geometry.TriangleMesh, pixel: Tuple[int, int]):
     cv2.imshow("hits", result.astype(np.uint8))
     # cv2.waitKey()
 
+
 def render_views(mesh):
     vis = o3d.visualization.Visualizer()
     vis.create_window(width=512, height=512, visible=True)
-
-    point = (256, 256)
 
     opt: o3d.visualization.RenderOption = vis.get_render_option()
     opt.background_color = np.asarray([255, 255, 255])

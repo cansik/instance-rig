@@ -7,8 +7,6 @@ def render_views(mesh):
     vis = o3d.visualization.VisualizerWithVertexSelection()
     vis.create_window(width=1024, height=1024, visible=True)
 
-    point = (256, 256)
-
     opt: o3d.visualization.RenderOption = vis.get_render_option()
     opt.background_color = np.asarray([255, 255, 255])
     opt.show_coordinate_frame = True

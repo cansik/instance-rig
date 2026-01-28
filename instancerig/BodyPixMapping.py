@@ -66,7 +66,4 @@ class BodyPixPartMapping:
         return enumerate(PART_CHANNELS)
 
 
-PART_ID_TO_NAME = {
-    part_id: part_name
-    for part_id, part_name in enumerate(PART_NAMES)
-}
+PART_ID_TO_NAME = {part_id: part_name for part_id, part_name in enumerate(PART_NAMES)}

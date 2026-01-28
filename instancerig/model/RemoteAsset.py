@@ -8,7 +8,6 @@ from rich.progress import Progress
 
 
 class RemoteAsset:
-
     def __init__(self, name: str, download_url: str, local_path: Union[str, os.PathLike]):
         self.name = name
         self.download_url = download_url
@@ -39,10 +38,10 @@ class RemoteAsset:
             task = progress.add_task(f"[cyan]Downloading {self.name}", total=0)
             response = requests.get(url, stream=True)
             if response.status_code == 200:
-                total_size = int(response.headers.get('content-length', 0))
+                total_size = int(response.headers.get("content-length", 0))
                 progress.update(task, total=total_size)
 
-                with open(destination, 'wb') as f:
+                with open(destination, "wb") as f:
                     for chunk in response.iter_content(chunk_size=1024):
                         if chunk:
                             f.write(chunk)

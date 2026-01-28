@@ -12,9 +12,7 @@ def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig):
     mesh.write(output_path)
 
 
-def triangle_mesh_to_collada(name: str,
-                             source_mesh: o3d.geometry.TriangleMesh,
-                             rig: Rig) -> Collada:
+def triangle_mesh_to_collada(name: str, source_mesh: o3d.geometry.TriangleMesh, rig: Rig) -> Collada:
     mesh = Collada()
 
     # create basic material
@@ -28,7 +26,7 @@ def triangle_mesh_to_collada(name: str,
     # create 3d object
     vertex_array_name = "mesh-vertex-array"
     normal_array_name = "mesh-normals-array"
-    vector_order = ('X', 'Y', 'Z')
+    vector_order = ("X", "Y", "Z")
 
     vertices = np.asarray(source_mesh.vertices).flatten()
     normals = np.asarray(source_mesh.vertex_normals).flatten()
@@ -40,10 +38,10 @@ def triangle_mesh_to_collada(name: str,
     geom = geometry.Geometry(mesh, "geometry0", name, [vert_src, normal_src])
 
     input_list = source.InputList()
-    input_list.addInput(0, 'VERTEX', f"#{vertex_array_name}")
+    input_list.addInput(0, "VERTEX", f"#{vertex_array_name}")
 
     if len(normal_src) > 0:
-        input_list.addInput(0, 'NORMAL', f"#{normal_array_name}")
+        input_list.addInput(0, "NORMAL", f"#{normal_array_name}")
 
     triset = geom.createTriangleSet(indices, input_list, "materialref")
     geom.primitives.append(triset)
