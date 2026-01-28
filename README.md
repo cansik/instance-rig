@@ -84,6 +84,8 @@ uv run --group demo demo/gradio-demo.py
 * **Single View**: The analysis relies on a single frontal view, so occluded parts or complex poses may not be rigged correctly. 
 * **Rig Compatibility**: The generated rig does not follow common production standards such as Mixamo style skeletons. As a result, additional custom tooling or conversion steps are required to animate the output reliably in environments like Blender or Unity.
 
-## License
+## Credits
 
-MIT License - Copyright (c) 2026 Florian Bruggisser
+Developed at the [Immersive Arts Space](https://blog.zhdk.ch/immersivearts/),
+[Zurich University of the Arts (ZHdK)](https://www.zhdk.ch/).
+Maintained by Florian Bruggisser.
