@@ -7,6 +7,14 @@ on:
         description: 'Publish to Releases'
         required: false
         default: 'true'
+      isPreRelease:
+        description: 'Is Pre-Release'
+        required: false
+        default: 'false'
+      isDraft:
+        description: 'Is Draft'
+        required: false
+        default: 'false'
       publishPyPI:
         description: 'Publish to PyPI'
         required: false
@@ -16,46 +24,59 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # environment: production
+
+    permissions:
+      contents: write
 
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up Python
-      uses: actions/setup-python@v2
-      with:
-        python-version: '3.9'
+      - uses: actions/checkout@v2
+      - name: Set up Python
+        uses: actions/setup-python@v2
+        with:
+          python-version: '3.11'
 
-    - name: Get Library Version
-      id: get_version
-      run: |
-          lib_version=$(python setup.py --version)
-          echo "Library Version: $lib_version"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v3
 
-          echo ::set-output name=version::"$lib_version"
-          echo ::set-output name=v_version::"v$lib_version"
+      - name: Get library version
+        id: get_version
+        run: |
+          version=$(python - <<'EOF'
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              print(tomllib.load(f)["project"]["version"])
+          EOF
+          )
 
-    - name: Build
-      run: |
-          pip install wheel
-          python setup.py bdist_wheel
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    # upload dist
-    - name: Upload binaries to release
-      if: ${{ github.event.inputs.publishReleases == 'true' }}
-      uses: svenstaro/upload-release-action@v2
-      with:
-        repo_token: ${{ secrets.GITHUB_TOKEN }}
-        file: dist/*.whl
-        tag: ${{ steps.get_version.outputs.v_version }}
-        release_name: "Version ${{ steps.get_version.outputs.version }}"
-        body: "Prebuilt wheel packages version ${{ steps.get_version.outputs.version }}."
-        overwrite: true
-        file_glob: true
+      - name: Installing Dependencies
+        run: |
+          uv sync --dev
 
-    # publish to PyPI
-    - name: Publish package to PyPI
-      if: ${{ github.event.inputs.publishPyPI == 'true' }}
-      uses: pypa/gh-action-pypi-publish@release/v1
-      with:
-        user: __token__
-        password: ${{ secrets.PYPI_API_TOKEN }}
+      - name: Build
+        run: |
+          make build
+
+      # upload dist
+      - name: Upload binaries to release
+        if: ${{ github.event.inputs.publishReleases == 'true' }}
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: dist/*
+          tag: ${{ steps.get_version.outputs.version }}
+          release_name: "Version ${{ steps.get_version.outputs.version }}"
+          body: "Prebuilt package version ${{ steps.get_version.outputs.version }}."
+          overwrite: true
+          file_glob: true
+          prerelease: ${{ github.event.inputs.isPreRelease == 'true' }}
+          draft: ${{ github.event.inputs.isDraft == 'true' }}
+
+      # publish to PyPI
+      - name: Publish package to PyPI
+        if: ${{ github.event.inputs.publishPyPI == 'true' }}
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          user: __token__
+          password: ${{ secrets.PYPI_API_TOKEN }}
