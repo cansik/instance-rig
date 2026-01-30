@@ -1,6 +1,7 @@
 import argparse
 import os
 from functools import partial
+from pathlib import Path
 from typing import Optional
 
 from rich.console import Console
@@ -16,7 +17,7 @@ active_step_name: str = ""
 watch = Watch()
 last_time = 0
 
-FORMAT_OPTIONS = {"glb": partial(_gltf.export, as_glb=True), "gltf": _gltf.export, "dae": _collada.export}
+FORMAT_OPTIONS = {".glb": partial(_gltf.export, as_glb=True), ".gltf": _gltf.export, ".dae": _collada.export}
 
 
 def parse_arguments():
@@ -29,6 +30,7 @@ def parse_arguments():
     a.add_argument("--smooth-weights", action="store_true", help="Smooth weight painting weights.")
     a.add_argument("--smooth-weights-factor", type=int, default=20, help="Weight painting filter size.")
 
+    a.add_argument("--t-pose", action="store_true", help="Perform T-Pose correction.")
     a.add_argument("--debug", action="store_true", help="Shows debug frames and information (default: False)")
     a.add_argument(
         "--skip-prediction",
@@ -45,9 +47,10 @@ def parse_arguments():
     else:
         args.output = os.path.abspath(f"{os.path.splitext(args.input)[0]}.glb")
 
-    output_format = os.path.splitext(args.output)[1][1:]
+    output_path = Path(args.output)
+    output_format = output_path.suffix
 
-    if output_format not in FORMAT_OPTIONS:
+    if output_format.lower() not in FORMAT_OPTIONS:
         all_options = ", ".join(list(FORMAT_OPTIONS.keys()))
         print(f"Output format {output_format} is not supported. Valid options are: {all_options}")
 
@@ -78,11 +81,11 @@ def main():
     console.print("Instance-Rig", style="bold green")
 
     watch.start()
-    project_rig = InstanceRig()
-    project_rig.on_progress = on_progress
-    project_rig.configurate(args)
+    rigger = InstanceRig()
+    rigger.on_progress = on_progress
+    rigger.configurate(args)
 
-    project_rig.auto_rig(args.input, args.output)
+    rigger.auto_rig(args.input, args.output)
 
     on_progress()
     watch.stop()

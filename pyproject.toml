@@ -42,7 +42,7 @@ dependencies = [
     "opencv-python",
     "numba",
     "numpy",
-    "pycollada",
+    "pycollada>=0.9.3",
     "volumesh>=1.2.5",
 ]
 

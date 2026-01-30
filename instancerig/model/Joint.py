@@ -1,7 +1,10 @@
-from typing import List, Optional, Tuple, Sequence
+from __future__ import annotations
+
+from typing import List, Optional, Sequence
 
 import numpy as np
 
+from instancerig import _math
 from instancerig.BodyPixMapping import BodyPixPartMapping
 from instancerig.model import Vector
 
@@ -24,18 +27,18 @@ class Joint:
         self._children: List[Joint] = []
         self.parent: Optional[Joint] = None
 
-    def add_child(self, *children: "Joint"):
+    def add_child(self, *children: Joint):
         for child in children:
             child.parent = self
             self._children.append(child)
 
-    def remove_child(self, *children: "Joint"):
+    def remove_child(self, *children: Joint):
         for child in children:
             child.parent = None
             self._children.remove(child)
 
     @property
-    def children(self) -> Tuple["Joint"]:
+    def children(self) -> tuple[Joint, ...]:
         return tuple(self._children)
 
     @property
@@ -56,25 +59,59 @@ class Joint:
 
     @property
     def relative_position(self) -> np.ndarray:
-        relative_position = np.array(self.world_position, dtype=float)
         if self.has_parent:
-            relative_position -= np.array(self.parent.world_position, dtype=float)
-        return relative_position
+            # Parent world rotation matrix
+            px, py, pz = np.radians(self.parent.world_rotation)
+            R_parent = _math.get_rotation_matrix_from_euler(px, py, pz)
+
+            # Transform the world position difference into the parent's local coordinate system
+            world_diff = self.world_position - self.parent.world_position
+            return np.dot(np.linalg.inv(R_parent), world_diff)
+        else:
+            return self.world_position
 
     @property
     def relative_rotation(self) -> np.ndarray:
-        relative_rotation = np.array(self.world_rotation, dtype=float)
+        # Calculate relative rotation using matrices to avoid Euler angle subtraction issues
+
+        # Current world rotation matrix
+        rx, ry, rz = np.radians(self.world_rotation)
+        R_curr = _math.get_rotation_matrix_from_euler(rx, ry, rz)
+
         if self.has_parent:
-            relative_rotation -= np.array(self.parent.world_rotation, dtype=float)
-        return relative_rotation
+            # Parent world rotation matrix
+            px, py, pz = np.radians(self.parent.world_rotation)
+            R_parent = _math.get_rotation_matrix_from_euler(px, py, pz)
+
+            # R_curr = R_parent * R_rel
+            # R_rel = inv(R_parent) * R_curr
+            R_rel = np.dot(np.linalg.inv(R_parent), R_curr)
+
+            # Convert back to Euler angles (degrees)
+            euler = _math.get_euler_from_matrix(R_rel)
+            return np.degrees(euler)
+        else:
+            return self.world_rotation
+
+    @property
+    def world_transform(self) -> np.ndarray:
+        # Translation matrix
+        p = self.world_position
+        T = np.array([[1.0, 0.0, 0.0, p[0]], [0.0, 1.0, 0.0, p[1]], [0.0, 0.0, 1.0, p[2]], [0.0, 0.0, 0.0, 1.0]])
+
+        # Rotation matrix
+        rx, ry, rz = np.radians(self.world_rotation)
+        R_mat = _math.get_rotation_matrix_from_euler(rx, ry, rz)
+
+        # Combine into a 4x4 rotation matrix
+        R = np.eye(4)
+        R[:3, :3] = R_mat
+
+        return np.dot(T, R)
 
     @property
     def inverse_bind_matrix(self) -> np.ndarray:
-        # todo: add rotation to the mat as well!
-        p = self.world_position
-        bind_mat = np.array([[1.0, 0.0, 0.0, p[0]], [0.0, 1.0, 0.0, p[1]], [0.0, 0.0, 1.0, p[2]], [0.0, 0.0, 0.0, 1.0]])
-
-        return np.linalg.inv(bind_mat)
+        return np.linalg.inv(self.world_transform)
 
     def __iter__(self):
         yield self

@@ -58,6 +58,7 @@ instance-rig input_mesh.obj
 *   `--output <file>`: Specify the output file path. Supported formats are `.glb`, `.gltf`, and `.dae`.
 *   `--smooth-weights`: Enable additional smoothing for skin weights.
 *   `--smooth-weights-factor <int>`: Set the filter size for weight smoothing (default: 20).
+*   `--t-pose`: Applies correction to the mesh to be in T-Pose.
 *   `--debug`: Display debug frames and additional information during processing.
 *   `--skip-prediction`: Attempt to use cached prediction results if available.
 
@@ -88,4 +89,5 @@ uv run --group demo demo/gradio-demo.py
 
 Developed at the [Immersive Arts Space](https://blog.zhdk.ch/immersivearts/),
 [Zurich University of the Arts (ZHdK)](https://www.zhdk.ch/).
+
 Maintained by Florian Bruggisser.

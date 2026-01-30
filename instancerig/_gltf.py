@@ -6,6 +6,7 @@ import pygltflib
 from volumesh import Volumesh
 from volumesh.GLTFMeshSequence import GLTFMeshSequence
 
+from instancerig import _math
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
@@ -22,17 +23,14 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint,
         child_id = _append_joints(gltf, child, joint_nodes)
         child_ids.append(child_id)
 
-    # skip rotation for now => Blender import with Fortune Setting
-    # todo: correctly rotate bones to be compatible with all tools
+    # Convert Euler angles to quaternion for GLTF
     rx, ry, rz = np.radians(relative_rotation)
+    rotation_quaternion = _math.get_quaternion_from_euler(rx, ry, rz)
 
     node = joint_nodes[joint]
     node.children = child_ids
     node.translation = list(relative_position)
-
-    # currently do not encode rotation
-    # node.rotation = _math.get_quaternion_from_euler(rx, ry, rz)
-    node.rotation = [0.0, 0.0, 0.0, 1.0]
+    node.rotation = rotation_quaternion
     node.scale = [1.0, 1.0, 1.0]
 
     node_id = gltf.nodes.index(node)

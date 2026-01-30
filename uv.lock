@@ -1173,7 +1173,7 @@ requires-dist = [
     { name = "numpy" },
     { name = "open3d", specifier = ">=0.16.0" },
     { name = "opencv-python" },
-    { name = "pycollada" },
+    { name = "pycollada", specifier = ">=0.9.3" },
     { name = "rich" },
     { name = "tensorflow", marker = "sys_platform != 'darwin'" },
     { name = "tensorflow-macos", marker = "sys_platform == 'darwin'" },

@@ -18,6 +18,7 @@ from instancerig import _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa, PART_ID_TO_NAME
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
+from instancerig._pose_correction import TPoseConverter
 from instancerig.model import Vector
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
@@ -44,6 +45,7 @@ class InstanceRig:
         self.skip_prediction: bool = False
         self.smooth_weights: bool = False
         self.smooth_weights_factor: int = 20
+        self.t_pose: bool = True
         self.debug: bool = False
 
         self.export_method: Callable[[str, o3d.geometry.TriangleMesh, Rig], None] = _gltf.export
@@ -56,6 +58,7 @@ class InstanceRig:
         self.export_method = args.export_method
         self.smooth_weights = args.smooth_weights
         self.smooth_weights_factor = args.smooth_weights_factor
+        self.t_pose = args.t_pose
 
     def _update_progress(self, step_name: str):
         if self.on_progress is not None:
@@ -87,6 +90,7 @@ class InstanceRig:
 
         rig = self.auto_rig_model(self._mesh, material)
 
+        self._update_progress("writing mesh")
         if self.store_predictions:
             _io.save_object(f"{self._generic_out_path}.pkl", rig)
 
@@ -102,8 +106,12 @@ class InstanceRig:
         self._update_progress("generating skin")
         joint_ids, weights = self.generate_skin(root_joint)
 
-        self._update_progress("writing mesh")
         rig = Rig(root_joint, joint_ids, weights)
+
+        if self.t_pose:
+            self._update_progress("applying T-pose correction")
+            t_pose_converter = TPoseConverter(rig, self._mesh)
+            self._mesh, rig = t_pose_converter.convert_to_t_pose()
 
         return rig
 
