@@ -1,5 +1,6 @@
 import argparse
 import os
+import sys
 from functools import partial
 from pathlib import Path
 from typing import Optional
@@ -25,7 +26,9 @@ def parse_arguments():
         prog="instance-rig", description="3D Human pose auto rigging by using 2d projections and pose detection."
     )
     a.add_argument("input", type=str, help="Path to the mesh (*.obj) file.")
-    a.add_argument("--output", type=str, help="Result file.")
+    a.add_argument(
+        "--output", type=str, help="Result file. Supported formats: .glb, .gltf, .dae (experimental, mesh-only)."
+    )
 
     a.add_argument("--smooth-weights", action="store_true", help="Smooth weight painting weights.")
     a.add_argument("--smooth-weights-factor", type=int, default=20, help="Weight painting filter size.")
@@ -48,11 +51,19 @@ def parse_arguments():
         args.output = os.path.abspath(f"{os.path.splitext(args.input)[0]}.glb")
 
     output_path = Path(args.output)
-    output_format = output_path.suffix
+    output_format = output_path.suffix.lower()
 
-    if output_format.lower() not in FORMAT_OPTIONS:
+    if output_format not in FORMAT_OPTIONS:
         all_options = ", ".join(list(FORMAT_OPTIONS.keys()))
-        print(f"Output format {output_format} is not supported. Valid options are: {all_options}")
+        console.print(
+            f"[bold red]Error:[/bold red] Output format {output_format} is not supported. Valid options are: {all_options}"
+        )
+        sys.exit(1)
+
+    if output_format == ".dae":
+        console.print(
+            "[bold yellow]Warning:[/bold yellow] Collada (.dae) export is experimental and mesh-only. Joints and weights will be omitted."
+        )
 
     args.export_method = FORMAT_OPTIONS[output_format]
 
