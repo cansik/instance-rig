@@ -97,6 +97,5 @@ You can override this location by setting the `INSTANCERIG_CACHE_DIR` environmen
 ## Credits
 
 Developed at the [Immersive Arts Space](https://blog.zhdk.ch/immersivearts/),
-[Zurich University of the Arts (ZHdK)](https://www.zhdk.ch/).
-
+[Zurich University of the Arts (ZHdK)](https://www.zhdk.ch/).  
 Maintained by Florian Bruggisser.
