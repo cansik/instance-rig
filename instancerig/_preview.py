@@ -1,9 +1,10 @@
-from typing import List
+from typing import List, Iterable, Tuple
 
 import numpy as np
 import open3d as o3d
 from muke.model.KeyPoint3 import KeyPoint3
 
+from instancerig._math import get_alignment_matrix
 from instancerig.model import Vector
 from instancerig.model.Joint import Joint
 
@@ -56,26 +57,30 @@ PREVIEW_WIDTH = 720
 PREVIEW_HEIGHT = 1280
 
 
-def draw_cone(bottom_center, top_position, color=[0.6, 0.6, 0.9], radius=0.007):
-    """
-    Copyright by rig-net https://github.com/zhan-xu/RigNet/blob/master/utils/vis_utils.py
-    """
-    cone = o3d.geometry.TriangleMesh.create_cone(
-        radius=radius, height=np.linalg.norm(top_position - bottom_center) + 1e-6
-    )
-    line1 = np.array([0.0, 0.0, 1.0])
-    line2 = (top_position - bottom_center) / (np.linalg.norm(top_position - bottom_center) + 1e-6)
-    v = np.cross(line1, line2)
-    c = np.dot(line1, line2) + 1e-8
-    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
-    R = np.eye(3) + k + np.matmul(k, k) * (1 / (1 + c))
-    if np.abs(c + 1.0) < 1e-4:  # the above formula doesn't apply when cos(∠(𝑎,𝑏))=−1
-        R = np.array([[-1, 0, 0], [0, 1, 0], [0, 0, -1]])
-    T = bottom_center + 5e-3 * line2
-    cone.transform(
-        np.concatenate((np.concatenate((R, T[:, np.newaxis]), axis=1), np.array([[0.0, 0.0, 0.0, 1.0]])), axis=0)
-    )
-    cone.paint_uniform_color(color)
+def draw_cone(
+    bottom_center: Iterable[float],
+    top_position: Iterable[float],
+    color: Tuple[float, float, float] = (0.6, 0.6, 0.9),
+    radius: float = 0.007,
+    tip_offset: float = 5e-3,
+) -> o3d.geometry.TriangleMesh:
+    bottom: np.ndarray = np.asarray(bottom_center, dtype=float)
+    top: np.ndarray = np.asarray(top_position, dtype=float)
+
+    direction: np.ndarray = top - bottom
+    length: float = float(np.linalg.norm(direction))
+
+    cone: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_cone(radius=radius, height=length + 1e-6)
+
+    R: np.ndarray = get_alignment_matrix(target_vector=direction, source_vector=np.array([0.0, 0.0, 1.0], dtype=float))
+    cone.rotate(R, center=(0.0, 0.0, 0.0))
+
+    if length > 1e-12:
+        cone.translate(bottom + tip_offset * (direction / length))
+    else:
+        cone.translate(bottom)
+
+    cone.paint_uniform_color(np.asarray(color, dtype=float))
     return cone
 
 
