@@ -79,8 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name:
-          Guard: fail if release tag already exists
+      - name: "Guard: fail if release tag already exists"
         run: |
           TAG="v${{ needs.build.outputs.version }}"
           if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
