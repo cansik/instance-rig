@@ -4,36 +4,37 @@ on:
   workflow_dispatch:
     inputs:
       publishReleases:
-        description: 'Publish to Releases'
+        description: "Publish to Releases"
         required: false
-        default: 'true'
+        default: "true"
       isPreRelease:
-        description: 'Is Pre-Release'
+        description: "Is Pre-Release"
         required: false
-        default: 'false'
+        default: "false"
       isDraft:
-        description: 'Is Draft'
+        description: "Is Draft"
         required: false
-        default: 'false'
+        default: "false"
       publishPyPI:
-        description: 'Publish to PyPI'
+        description: "Publish to PyPI"
         required: false
-        default: 'true'
-
+        default: "true"
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.get_version.outputs.version }}
 
     steps:
       - uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
@@ -47,36 +48,83 @@ jobs:
               print(tomllib.load(f)["project"]["version"])
           EOF
           )
-
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Installing Dependencies
-        run: |
-          uv sync --dev
+      - name: Install dependencies
+        run: uv sync --dev
 
       - name: Build
-        run: |
-          make build
+        run: make build
 
-      # upload dist
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Dry run notice
+        if: ${{ github.event.inputs.publishReleases != 'true' && github.event.inputs.publishPyPI != 'true' }}
+        run: |
+          echo "Dry run: built distribution artifacts only."
+          echo "Both publishReleases and publishPyPI are false."
+
+  github-release:
+    needs: build
+    if: ${{ github.event.inputs.publishReleases == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name:
+          Guard: fail if release tag already exists
+        run: |
+          TAG="v${{ needs.build.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Error: tag ${TAG} already exists on origin."
+            echo "Please bump project.version in pyproject.toml and rerun the workflow."
+            exit 1
+          fi
+
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist
+
       - name: Upload binaries to release
-        if: ${{ github.event.inputs.publishReleases == 'true' }}
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: dist/*
-          tag: ${{ steps.get_version.outputs.version }}
-          release_name: "Version ${{ steps.get_version.outputs.version }}"
-          body: "Prebuilt package version ${{ steps.get_version.outputs.version }}."
-          overwrite: true
+          tag: v${{ needs.build.outputs.version }}
+          release_name: "Version ${{ needs.build.outputs.version }}"
+          body: "Prebuilt package version ${{ needs.build.outputs.version }}."
+          overwrite: false
           file_glob: true
           prerelease: ${{ github.event.inputs.isPreRelease == 'true' }}
           draft: ${{ github.event.inputs.isDraft == 'true' }}
 
-      # publish to PyPI
-      - name: Publish package to PyPI
-        if: ${{ github.event.inputs.publishPyPI == 'true' }}
-        uses: pypa/gh-action-pypi-publish@release/v1
+  pypi-publish:
+    needs: build
+    if: ${{ github.event.inputs.publishPyPI == 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/instance-rig
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
         with:
-          user: __token__
-          password: ${{ secrets.PYPI_API_TOKEN }}
+          name: python-dist
+          path: dist
+
+      - name: Publish package to PyPI (Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1
