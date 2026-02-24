@@ -78,6 +78,14 @@ To run instance-rig as a service, a basic Gradio interface is already available.
 uv run --group demo demo/gradio-demo.py
 ```
 
+## Model Assets and Caching
+
+The required model files are automatically downloaded on the first run and stored in a user-writable cache directory:
+- **Linux/macOS**: `~/.cache/instancerig`
+- **Windows**: `%LOCALAPPDATA%\instancerig`
+
+You can override this location by setting the `INSTANCERIG_CACHE_DIR` environment variable. For offline environments, pre-download the model files and place them in this directory.
+
 ## Limitations
 
 * **Pose Assumption**: The system assumes the input mesh is centered and facing forward (typically +Z or -Z depending on coordinate system) in a T-pose or A-pose.

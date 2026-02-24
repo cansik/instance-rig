@@ -7,7 +7,7 @@ import numpy as np
 from muke.detector.BaseDetector import BaseDetector
 from muke.detector.KeyPoint2 import KeyPoint2
 
-import instancerig.cache
+from instancerig._utils import get_cache_dir
 from instancerig.model.RemoteAsset import RemoteAsset
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
@@ -18,12 +18,11 @@ from tf_bodypix.api import load_model
 
 class BodyPixTensorflowModel(RemoteAsset):
     BODY_PIX_REPOSITORY_URL = "https://github.com/cansik/data-storage/releases/download/bodypix"
-    LOCAL_PATH = Path(instancerig.cache.__file__).parent
 
     def __init__(self, model_name: str):
         file_name = f"{model_name}.pb"
         download_url = f"{self.BODY_PIX_REPOSITORY_URL}/{file_name}"
-        local_path = self.LOCAL_PATH.joinpath(model_name).joinpath("saved_model.pb")
+        local_path = get_cache_dir().joinpath(model_name).joinpath("saved_model.pb")
 
         super().__init__(model_name, download_url, local_path)
 

@@ -1,8 +1,24 @@
+import os
+import platform
 import time
+from pathlib import Path
 
 
 def current_millis() -> int:
     return time.time_ns() // 1_000_000
+
+
+def get_cache_dir() -> Path:
+    if cache_dir_env := os.getenv("INSTANCERIG_CACHE_DIR"):
+        path = Path(cache_dir_env)
+    else:
+        if platform.system() == "Windows":
+            path = Path.home() / "AppData" / "Local" / "instancerig"
+        else:
+            path = Path.home() / ".cache" / "instancerig"
+
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 class Watch:
