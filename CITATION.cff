@@ -8,6 +8,10 @@ authors:
 title: "instance-rig"
 type: software
 version: "1.2.0"
+date-released: 2026-02-24
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.18755890
 abstract: "3D Human pose auto rigging by using 2d projections and pose detection."
 url: "https://github.com/cansik/instance-rig"
 repository-code: "https://github.com/cansik/instance-rig"
