@@ -7,6 +7,13 @@ from pygltflib import GLTF2
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
+EXTRA_JOINTS = {
+    "LeftShoulder": "Spine2",
+    "RightShoulder": "Spine2",
+    "LeftToeBase": "LeftFoot",
+    "RightToeBase": "RightFoot",
+}
+
 
 @dataclass
 class Skin:
@@ -19,8 +26,8 @@ def t_pose(skin: Skin) -> Skin:
     """Straighten both arms with the reference skin, preserving the shoulder pivots."""
     vertices = skin.vertices.copy()
     joints = skin.joints.copy()
-    for side, sign in (("left", 1), ("right", -1)):
-        shoulder, elbow, wrist = [side + joint for joint in ("Shoulder", "Elbow", "Wrist")]
+    for side, sign in (("Left", 1), ("Right", -1)):
+        shoulder, elbow, wrist = [side + joint for joint in ("Arm", "ForeArm", "Hand")]
         for start, end, influences in ((shoulder, elbow, [shoulder]), (elbow, wrist, [elbow, wrist])):
             bone = skin.joints[end] - skin.joints[start]
             rotation, _ = Rotation.align_vectors([sign, 0, 0], bone)
@@ -34,10 +41,12 @@ def t_pose(skin: Skin) -> Skin:
 def bend(skin: Skin, reference: Skin) -> np.ndarray:
     """Apply identical 60-degree bends to both skins around their own pivots."""
     vertices = skin.vertices.copy()
-    for side in ("left", "right"):
-        for start, end, forward in (("Elbow", "Wrist", 1), ("Knee", "Ankle", -1)):
+    for side in ("Left", "Right"):
+        for start, end, forward in (("ForeArm", "Hand", 1), ("Leg", "Foot", -1)):
             pivot = skin.joints[side + start]
             weight = skin.weights[side + start] + skin.weights[side + end]
+            if end == "Foot":
+                weight = weight + skin.weights.get(side + "ToeBase", 0)
             offset = skin.vertices - pivot
             # A horizontal T-pose arm needs a different bend axis from an A-pose arm.
             bone = reference.joints[side + end] - reference.joints[side + start]
@@ -60,14 +69,24 @@ def compare(reference: Skin, prediction: Skin) -> dict:
     expected = np.stack(list(reference.weights.values()))
     actual = np.stack([prediction.weights[k][index] for k in names])
     weight_error = np.abs(actual - expected).sum(axis=0)
+    # Compare against previous 18-joint reports by folding the four extra
+    # influences into the same parents used by the original Rocketbox mapping.
+    shared = {k: v for k, v in errors.items() if k not in EXTRA_JOINTS}
+    difference = dict(zip(names, actual - expected))
+    for joint, parent in EXTRA_JOINTS.items():
+        if joint in difference:
+            difference[parent] += difference.pop(joint)
     bend_error = np.linalg.norm(bend(reference, reference) - bend(prediction, reference)[index], axis=1) * 1000
     mismatches = Counter(
         f"{a} -> {b}" for a, b in zip(names[expected.argmax(axis=0)], names[actual.argmax(axis=0)]) if a != b
     )
     return {
         "joint_mm": float(np.mean(list(errors.values()))),
+        "shared_joint_mm": float(np.mean(list(shared.values()))),
+        "shared_limb_joint_mm": float(np.mean([v for k, v in shared.items() if k.startswith(("Left", "Right"))])),
+        "shared_weight_l1": float(np.abs(list(difference.values())).sum(axis=0).mean()),
         "joints_mm": errors,
-        "limb_joint_mm": float(np.mean([v for k, v in errors.items() if k.startswith(("left", "right"))])),
+        "limb_joint_mm": float(np.mean([v for k, v in errors.items() if k.startswith(("Left", "Right"))])),
         "weight_l1": float(weight_error.mean()),
         "dominant_joint_mismatches": dict(mismatches.most_common()),
         "bend_mm": float(bend_error.mean()),

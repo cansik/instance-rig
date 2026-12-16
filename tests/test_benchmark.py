@@ -4,6 +4,7 @@ from unittest import TestCase
 
 import numpy as np
 import open3d as o3d
+from pygltflib import GLTF2
 
 from benchmark.metrics import Skin, bend, compare, read_glb, t_pose
 from instancerig import _gltf
@@ -14,20 +15,20 @@ from instancerig.model.Rig import Rig
 class BenchmarkTest(TestCase):
     def setUp(self):
         joints = {}
-        for side, sign in (("left", 1), ("right", -1)):
-            joints[side + "Shoulder"] = np.array([0.2 * sign, 1.5, 0])
-            joints[side + "Elbow"] = np.array([0.5 * sign, 1.1, 0])
-            joints[side + "Wrist"] = np.array([0.8 * sign, 0.7, 0])
-            joints[side + "Knee"] = np.array([0.1 * sign, 0.5, 0])
-            joints[side + "Ankle"] = np.array([0.1 * sign, 0, 0])
-        vertices = np.array([joints["leftWrist"], joints["rightAnkle"]])
+        for side, sign in (("Left", 1), ("Right", -1)):
+            joints[side + "Arm"] = np.array([0.2 * sign, 1.5, 0])
+            joints[side + "ForeArm"] = np.array([0.5 * sign, 1.1, 0])
+            joints[side + "Hand"] = np.array([0.8 * sign, 0.7, 0])
+            joints[side + "Leg"] = np.array([0.1 * sign, 0.5, 0])
+            joints[side + "Foot"] = np.array([0.1 * sign, 0, 0])
+        vertices = np.array([joints["LeftHand"], joints["RightFoot"]])
         weights = {name: np.zeros(2) for name in joints}
-        weights["leftWrist"][0] = weights["rightAnkle"][1] = 1
+        weights["LeftHand"][0] = weights["RightFoot"][1] = 1
         self.skin = Skin(vertices, joints, weights)
 
     def test_pose_and_bend(self):
         posed = t_pose(self.skin)
-        np.testing.assert_allclose(posed.joints["rightWrist"], [-1.2, 1.5, 0])
+        np.testing.assert_allclose(posed.joints["RightHand"], [-1.2, 1.5, 0])
         np.testing.assert_allclose(posed.vertices[0], [1.2, 1.5, 0])
         np.testing.assert_allclose(self.skin.vertices[0], [0.8, 0.7, 0])
         bent = bend(posed, posed)
@@ -46,31 +47,48 @@ class BenchmarkTest(TestCase):
 
     def test_wrong_weight_and_joint(self):
         weights = self.skin.weights.copy()
-        weights["leftWrist"] = np.zeros(2)
-        weights["leftShoulder"] = np.array([1.0, 0])
+        weights["LeftHand"] = np.zeros(2)
+        weights["LeftArm"] = np.array([1.0, 0])
         joints = self.skin.joints.copy()
-        joints["leftShoulder"] = joints["leftShoulder"] + [0.01, 0, 0]
+        joints["LeftArm"] = joints["LeftArm"] + [0.01, 0, 0]
         result = compare(self.skin, Skin(self.skin.vertices, joints, weights))
-        self.assertAlmostEqual(result["joints_mm"]["leftShoulder"], 10)
+        self.assertAlmostEqual(result["joints_mm"]["LeftArm"], 10)
         self.assertEqual(result["weight_l1"], 1)
-        self.assertEqual(result["dominant_joint_mismatches"], {"leftWrist -> leftShoulder": 1})
+        self.assertEqual(result["dominant_joint_mismatches"], {"LeftHand -> LeftArm": 1})
         self.assertAlmostEqual(result["bend_mm"], 250)
+
+    def test_toe_weights_bend_with_leg_and_fold_back_for_comparison(self):
+        joints = dict(self.skin.joints, RightToeBase=np.array([-0.1, 0, 0.1]))
+        weights = dict(self.skin.weights, RightToeBase=np.zeros(2))
+        reference = Skin(self.skin.vertices, joints, weights)
+        predicted = Skin(
+            self.skin.vertices, joints, dict(weights, RightFoot=np.zeros(2), RightToeBase=weights["RightFoot"])
+        )
+        result = compare(reference, predicted)
+        self.assertEqual(result["weight_l1"], 1)
+        self.assertEqual(result["shared_weight_l1"], 0)
+        self.assertEqual(result["bend_mm"], 0)
 
     def test_glb_round_trip(self):
         mesh = o3d.geometry.TriangleMesh.create_box(create_uv_map=True)
         mesh.compute_vertex_normals()
-        root = Joint("hip", np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 45.0]))
-        child = Joint("spine1", np.array([0.0, 2.0, 0.0]))
+        root = Joint("Hips", np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 45.0]))
+        child = Joint("Spine", np.array([0.0, 2.0, 0.0]))
         root.add_child(child)
         rig = Rig(root, np.tile([1, 0, 0, 0], (8, 1)), np.tile([0.75, 0.25, 0, 0], (8, 1)))
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "test.glb"
             _gltf.export(str(path), mesh, rig, as_glb=True)
+            gltf = GLTF2.load_binary(str(path))
+            root_node = gltf.nodes[gltf.scenes[0].nodes[0]]
+            self.assertEqual(root_node.name, "Root")
+            self.assertEqual([gltf.nodes[i].name for i in root_node.children], ["mesh", "Hips"])
+            self.assertEqual(gltf.skins[0].skeleton, root_node.children[1])
             skin, checks = read_glb(path)
             self.assertLess(checks["bind_max_error"], 1e-6)
             self.assertFalse(checks["base_color_texture"])
-            np.testing.assert_allclose(skin.joints["spine1"], child.world_position, atol=1e-6)
-            np.testing.assert_allclose(skin.weights["hip"], 0.25)
+            np.testing.assert_allclose(skin.joints["Spine"], child.world_position, atol=1e-6)
+            np.testing.assert_allclose(skin.weights["Hips"], 0.25)
             mesh.textures = [o3d.geometry.Image(np.ones((4, 4, 3), dtype=np.uint8))]
             _gltf.export(str(path), mesh, rig, as_glb=True)
             _, checks = read_glb(path)

@@ -100,7 +100,15 @@ def main():
     if valid:
         report["mean"] = {
             metric: float(np.mean([case[metric] for case in valid]))
-            for metric in ("joint_mm", "limb_joint_mm", "weight_l1", "bend_mm")
+            for metric in (
+                "joint_mm",
+                "limb_joint_mm",
+                "weight_l1",
+                "bend_mm",
+                "shared_joint_mm",
+                "shared_limb_joint_mm",
+                "shared_weight_l1",
+            )
         }
         totals = [s["total"] for case in valid for s in case["samples_ms"]]
         report["median_ms"], report["p95_ms"] = np.percentile(totals, [50, 95]).tolist()

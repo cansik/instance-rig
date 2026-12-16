@@ -69,6 +69,34 @@ def refine_landmarks(vertices: np.ndarray, keypoints: dict[int, KeyPoint3], pose
     return points
 
 
+def clavicle(neck: np.ndarray, arm: np.ndarray) -> np.ndarray:
+    # The inner end is close to the shoulder line, below the neck pivot.
+    return arm + (neck - arm) * [0.6, 0.2, 0.6]
+
+
+def toe_base(vertices: np.ndarray, ankle: np.ndarray, other_ankle: np.ndarray) -> np.ndarray:
+    # Y up, +Z forward. Separate the feet at the midline and sample below each ankle.
+    height = np.ptp(vertices[:, 1])
+    delta = vertices - ankle
+    midline = (other_ankle[0] - ankle[0]) / 2
+    foot = vertices[
+        ((delta[:, 0] - midline) * midline <= 0)
+        & (np.abs(delta[:, 0]) < 0.08 * height)
+        & (delta[:, 1] < 0)
+        & (delta[:, 1] > -0.1 * height)
+        & (np.abs(delta[:, 2]) < 0.16 * height)
+    ]
+    if len(foot) < 4 or np.percentile(foot[:, 2], 95) < ankle[2] + 0.04 * height:
+        # A cropped scan can end at the ankle.
+        return ankle + height * np.array([0, -0.04, 0.075])
+
+    tip = foot[foot[:, 2] >= np.percentile(foot[:, 2], 90)]
+    toe = ankle + 0.7 * (np.median(tip, axis=0) - ankle)
+    sole = np.percentile(foot[:, 1], 5)
+    toe[1] = sole + 0.15 * (ankle[1] - sole)
+    return toe
+
+
 def center_depths(mesh: o3d.geometry.TriangleMesh, joints: list[Joint]):
     # Cast a small cross of rays from both sides. Actual surface hits are less
     # sensitive to triangle size than front vertices and back triangle centers.

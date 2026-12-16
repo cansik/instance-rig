@@ -24,7 +24,7 @@ class JointEstimationTest(TestCase):
         mesh = o3d.geometry.TriangleMesh()
         mesh.vertices = o3d.utility.Vector3dVector([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
         mesh.triangles = o3d.utility.Vector3iVector([[0, 1, 2]])
-        joint = Joint("hip", np.array([0.25, 0.25, -0.1]))
+        joint = Joint("Hips", np.array([0.25, 0.25, -0.1]))
         _joints.center_depths(mesh, [joint])
         np.testing.assert_allclose(joint.world_position, [0.25, 0.25, -0.1])
 
@@ -52,13 +52,55 @@ class JointEstimationTest(TestCase):
         mesh = o3d.geometry.TriangleMesh.create_box(2, 2, 0.2).translate([-1, 0, -0.1])
         root = rigger._interpolate_joints(mesh, points)
         joints = {j.name: j.world_position for j in root}
-        self.assertAlmostEqual(joints["rightShoulder"][0], -0.15)
-        self.assertGreaterEqual(joints["leftShoulder"][0], 0.20)
+        self.assertAlmostEqual(joints["RightArm"][0], -0.15)
+        self.assertGreaterEqual(joints["LeftArm"][0], 0.20)
         self.assertAlmostEqual(points[5].predicted_position[0], 0.15)
-        self.assertAlmostEqual(joints["hip"][1], joints["leftHip"][1])
-        self.assertLess(joints["head"][1], 1.8)
-        levels = [joints[name][1] for name in ("hip", "spine1", "spine2", "spine3", "neck", "head")]
+        self.assertAlmostEqual(joints["Hips"][1], joints["LeftUpLeg"][1])
+        self.assertLess(joints["Head"][1], 1.8)
+        levels = [joints[name][1] for name in ("Hips", "Spine", "Spine1", "Spine2", "Neck", "Head")]
         self.assertTrue(np.all(np.diff(levels) > 0))
+        parents = {j.name: j.parent.name if j.parent else None for j in root}
+        self.assertEqual(len(parents), 22)
+        self.assertIsNone(parents["Hips"])
+        for side in ("Left", "Right"):
+            for start, chain in (
+                ("Spine2", ["Shoulder", "Arm", "ForeArm", "Hand"]),
+                ("Hips", ["UpLeg", "Leg", "Foot", "ToeBase"]),
+            ):
+                for bone in chain:
+                    self.assertEqual(parents[side + bone], start)
+                    start = side + bone
+            foot = next(j for j in root if j.name == side + "Foot")
+            delta = joints[side + "ToeBase"] - foot.world_position
+            np.testing.assert_allclose(foot.world_transform[:3, 1], delta / np.linalg.norm(delta), atol=1e-6)
+
+    def test_toe_follows_foot_geometry_and_scale(self):
+        ankle = np.array([0.05, 0.11, 0])
+        foot = np.array([[0.05, 0, -0.05], [0.06, 0, 0.1], [0.09, 0.05, 0.18], [0.1, 0.02, 0.2]])
+        vertices = np.vstack((foot, [[0, 2, 0], [-0.04, 0, 0.3]]))
+        other = np.array([-0.05, 0.1, 0])
+        toe = _joints.toe_base(vertices, ankle, other)
+        self.assertGreater(toe[0], ankle[0])
+        self.assertTrue(0 < toe[1] < ankle[1])
+        self.assertAlmostEqual(toe[2], 0.14)
+        np.testing.assert_allclose(_joints.toe_base(vertices * 100, ankle * 100, other * 100), toe * 100)
+        self.assertGreater(_joints.toe_base(vertices[-2:], ankle, other)[2], ankle[2])
+
+    def test_split_weights_preserves_unrelated_bones(self):
+        chest = Joint("Spine2", np.array([0, 1.3, 0]))
+        shoulder = Joint("LeftShoulder", np.array([0.08, 1.4, 0]))
+        chest.add_child(shoulder)
+        shoulder.add_child(Joint("LeftArm", np.array([0.2, 1.4, 0])))
+        foot = Joint("LeftFoot", np.array([0.1, 0.1, 0]))
+        foot.add_child(Joint("LeftToeBase", np.array([0.1, 0.02, 0.15])))
+        vertices = np.array([[0.14, 1.4, 0], [0.1, 0, 0.22], [0.1, 0, 0], [0.14, 1.4, 0]])
+        ids = np.array([[0, 2, 0, 0], [3, 0, 0, 0], [3, 0, 0, 0], [0, 2, 3, 4]])
+        weights = np.array([[0.8, 0.2, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [0.4, 0.3, 0.2, 0.1]])
+        InstanceRig._split_shoulder_and_toe_weights([*chest, *foot], vertices, ids, weights)
+        np.testing.assert_allclose(weights.sum(axis=1), 1)
+        np.testing.assert_array_equal(ids[:, 0], [1, 4, 3, 0])
+        self.assertAlmostEqual(weights[0, ids[0] == 2].sum(), 0.2)
+        np.testing.assert_allclose(weights[3], [0.4, 0.3, 0.2, 0.1])
 
     def test_chest_support_extends_to_shoulders(self):
         chest = Joint("chest", np.zeros(3))

@@ -51,6 +51,8 @@ NICE_COLOR_SEQUENCE = [
     [255, 153, 51],  # Tangerine
     [51, 255, 51],  # Bright Green
     [255, 51, 255],  # Orchid
+    [51, 153, 153],  # Teal
+    [255, 153, 102],  # Peach
 ]
 
 PREVIEW_WIDTH = 720

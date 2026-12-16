@@ -29,12 +29,12 @@ def download(directory: Path, name: str):
         prepare_data_file(str(directory / texture), f"{url}/Textures/{texture}")
 
 
-# Map by anatomical pivot. Finger, toe, face and collar weights move with
-# the nearest retained parent in the reduced skeleton.
-JOINTS = {"Pelvis": "hip", "Spine": "spine1", "Spine1": "spine2", "Spine2": "spine3", "Neck": "neck", "Head": "head"}
-for prefix, side in (("L ", "left"), ("R ", "right")):
+# Map by anatomical pivot. Fingers and facial features follow their retained parent.
+JOINTS = {"Pelvis": "Hips", "Spine": "Spine", "Spine1": "Spine1", "Spine2": "Spine2", "Neck": "Neck", "Head": "Head"}
+for prefix, side in (("L ", "Left"), ("R ", "Right")):
     for bone, joint in zip(
-        ("UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot"), ("Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle")
+        ("UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot", "Clavicle", "Toe0"),
+        ("Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "Shoulder", "ToeBase"),
     ):
         JOINTS[prefix + bone] = side + joint
 
@@ -60,11 +60,9 @@ def load_character(path: Path):
             elif "Finger" in name:
                 joint = JOINTS[name[:2] + "Hand"]
             elif "Toe" in name:
-                joint = JOINTS[name[:2] + "Foot"]
-            elif "Clavicle" in name:
-                joint = "spine3"
+                joint = JOINTS[name[:2] + "Toe0"]
             else:
-                joint = "head"
+                joint = "Head"
             weights[joint][np.array(cluster.vertices)] += np.array(cluster.weights)
 
         if joints.keys() != weights.keys() or not np.allclose(sum(weights.values()), 1):

@@ -26,10 +26,10 @@ class TPoseConverter:
         # Define rotations (in degrees) for joints to reach T-pose.
         # Rotation around Z-axis.
         rotations = {
-            "rightShoulder": np.array([0, 0, parameters["ShoulderAngleShiftRight"]]),
-            "leftShoulder": np.array([0, 0, -parameters["ShoulderAngleShiftLeft"]]),
-            "rightHip": np.array([0, 0, parameters["HipAngleShiftRight"]]),
-            "leftHip": np.array([0, 0, -parameters["HipAngleShiftLeft"]]),
+            "RightArm": np.array([0, 0, parameters["ShoulderAngleShiftRight"]]),
+            "LeftArm": np.array([0, 0, -parameters["ShoulderAngleShiftLeft"]]),
+            "RightUpLeg": np.array([0, 0, parameters["HipAngleShiftRight"]]),
+            "LeftUpLeg": np.array([0, 0, -parameters["HipAngleShiftLeft"]]),
         }
 
         self._apply_t_pose(rotations)
@@ -65,18 +65,18 @@ class TPoseConverter:
             return _math.dot_product_angle(up_proj, a)
 
         # Calculate angles relative to the desired T-pose
-        right_shoulder_angle = angle_between("rightHip", "rightShoulder", "rightElbow") - 90
-        left_shoulder_angle = angle_between("leftHip", "leftShoulder", "leftElbow") - 90
+        right_shoulder_angle = angle_between("RightUpLeg", "RightArm", "RightForeArm") - 90
+        left_shoulder_angle = angle_between("LeftUpLeg", "LeftArm", "LeftForeArm") - 90
 
         # Hip angle calculation:
         # 180 - angle gives the positive correction needed to close the legs (Adduction).
         # We use projected angles to avoid over-correction due to forward knee bend.
-        right_hip_angle = angle_between("rightShoulder", "rightHip", "rightKnee") - 180
-        left_hip_angle = angle_between("leftShoulder", "leftHip", "leftKnee") - 180
+        right_hip_angle = angle_between("RightArm", "RightUpLeg", "RightLeg") - 180
+        left_hip_angle = angle_between("LeftArm", "LeftUpLeg", "LeftLeg") - 180
 
         # Calculate torso tilt correction
-        right_side_angle = 180.0 - angle_to_up(get_pos("rightShoulder"), get_pos("rightHip"))
-        left_side_angle = 180.0 - angle_to_up(get_pos("leftShoulder"), get_pos("leftHip"))
+        right_side_angle = 180.0 - angle_to_up(get_pos("RightArm"), get_pos("RightUpLeg"))
+        left_side_angle = 180.0 - angle_to_up(get_pos("LeftArm"), get_pos("LeftUpLeg"))
 
         return {
             "ShoulderAngleShiftRight": right_shoulder_angle + right_side_angle,

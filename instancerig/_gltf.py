@@ -47,19 +47,17 @@ def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig, as_glb: 
 
 
 def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2:
-    sequence = GLTFMeshSequence()
+    sequence = GLTFMeshSequence(node_name="Root")
     gltf = sequence.gltf
 
     # append basic mesh infos
     _append_mesh(sequence, mesh)
-    sequence_node = gltf.nodes[0]
+    sequence_node = sequence.sequence_node
+    sequence_node.extras.clear()
     mesh_node = gltf.nodes[1]
     attributes = gltf.meshes[0].primitives[0].attributes
 
-    # make mesh root node
-    gltf.nodes.remove(sequence_node)
-
-    # add joint nodes to keep node-id the same as in skin weights (with delta)
+    # Skin indices follow the same joint order used for weight generation.
     joint_nodes: Dict[Joint, pygltflib.Node] = {}
     joint_ids = []
     for joint in list(rig.root_joint):
@@ -73,7 +71,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
 
     # update joint nodes
     root_joint_id = _append_joints(gltf, rig.root_joint, joint_nodes)
-    mesh_node.children = [root_joint_id]
+    sequence_node.children.append(root_joint_id)
 
     # https://www.khronos.org/files/gltf20-reference-guide.pdf
     # https://github.com/KhronosGroup/glTF-Tutorials/blob/master/gltfTutorial/gltfTutorial_019_SimpleSkin.md
@@ -87,7 +85,9 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     _add_vector_data(sequence, gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4, target=None)
 
     # add skin
-    skin = pygltflib.Skin(name="InstanceRigSkin", joints=joint_ids, inverseBindMatrices=inverse_bind_matrices_id)
+    skin = pygltflib.Skin(
+        name="InstanceRigSkin", skeleton=root_joint_id, joints=joint_ids, inverseBindMatrices=inverse_bind_matrices_id
+    )
     skin_id = len(gltf.skins)
     gltf.skins.append(skin)
     mesh_node.skin = skin_id

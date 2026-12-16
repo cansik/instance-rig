@@ -158,50 +158,55 @@ class InstanceRig:
         # Space the spine between the pelvis and shoulders. Sample the depth of each
         # pivot independently below so the spine can follow the shape of the torso.
         spine = np.linspace(hip_center, shoulder_center, 5)
-        hip = Joint("hip", hip_center, body_parts=[pa.TorsoFront, pa.TorsoBack])
-        spine1 = Joint("spine1", spine[1], body_parts=[pa.Spine1])
-        spine2 = Joint("spine2", spine[2], body_parts=[pa.Spine2])
-        spine3 = Joint("spine3", spine[3], body_parts=[pa.Spine3])
+        hip = Joint("Hips", hip_center, body_parts=[pa.TorsoFront, pa.TorsoBack])
+        spine1 = Joint("Spine", spine[1], body_parts=[pa.Spine1])
+        spine2 = Joint("Spine1", spine[2], body_parts=[pa.Spine2])
+        spine3 = Joint("Spine2", spine[3], body_parts=[pa.Spine3])
 
         # The head rotates at the base of the skull, below the nose landmark.
         neck_base, skull_base = np.linspace(shoulder_center, points[pm.Nose], 4)[1:3]
-        neck = Joint("neck", neck_base, body_parts=[pa.Neck])
-        head = Joint("head", skull_base, body_parts=[pa.RightFace, pa.LeftFace])
+        neck = Joint("Neck", neck_base, body_parts=[pa.Neck])
+        head = Joint("Head", skull_base, body_parts=[pa.RightFace, pa.LeftFace])
 
+        # Mixamo's Shoulder starts at the clavicle. Arm starts at the shoulder socket.
+        left_clavicle = Joint("LeftShoulder", _joints.clavicle(neck_base, points[pm.LeftShoulder]))
+        right_clavicle = Joint("RightShoulder", _joints.clavicle(neck_base, points[pm.RightShoulder]))
         left_shoulder = Joint(
-            "leftShoulder", points[pm.LeftShoulder], body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack]
+            "LeftArm", points[pm.LeftShoulder], body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack]
         )
         right_shoulder = Joint(
-            "rightShoulder", points[pm.RightShoulder], body_parts=[pa.RightUpperArmFront, pa.RightUpperArmBack]
+            "RightArm", points[pm.RightShoulder], body_parts=[pa.RightUpperArmFront, pa.RightUpperArmBack]
         )
 
-        left_elbow = Joint("leftElbow", points[pm.LeftElbow], body_parts=[pa.LeftLowerArmFront, pa.LeftLowerArmBack])
+        left_elbow = Joint("LeftForeArm", points[pm.LeftElbow], body_parts=[pa.LeftLowerArmFront, pa.LeftLowerArmBack])
         right_elbow = Joint(
-            "rightElbow", points[pm.RightElbow], body_parts=[pa.RightLowerArmFront, pa.RightLowerArmBack]
+            "RightForeArm", points[pm.RightElbow], body_parts=[pa.RightLowerArmFront, pa.RightLowerArmBack]
         )
 
-        left_wrist = Joint("leftWrist", points[pm.LeftWrist], body_parts=[pa.LeftHand])
-        right_wrist = Joint("rightWrist", points[pm.RightWrist], body_parts=[pa.RightHand])
+        left_wrist = Joint("LeftHand", points[pm.LeftWrist], body_parts=[pa.LeftHand])
+        right_wrist = Joint("RightHand", points[pm.RightWrist], body_parts=[pa.RightHand])
 
-        left_hip = Joint("leftHip", points[pm.LeftHip], body_parts=[pa.LeftUpperLegFront, pa.LeftUpperLegBack])
-        right_hip = Joint("rightHip", points[pm.RightHip], body_parts=[pa.RightUpperLegFront, pa.RightUpperLegBack])
+        left_hip = Joint("LeftUpLeg", points[pm.LeftHip], body_parts=[pa.LeftUpperLegFront, pa.LeftUpperLegBack])
+        right_hip = Joint("RightUpLeg", points[pm.RightHip], body_parts=[pa.RightUpperLegFront, pa.RightUpperLegBack])
 
-        left_knee = Joint("leftKnee", points[pm.LeftKnee], body_parts=[pa.LeftLowerLegFront, pa.LeftLowerLegBack])
-        right_knee = Joint("rightKnee", points[pm.RightKnee], body_parts=[pa.RightLowerLegFront, pa.RightLowerLegBack])
+        left_knee = Joint("LeftLeg", points[pm.LeftKnee], body_parts=[pa.LeftLowerLegFront, pa.LeftLowerLegBack])
+        right_knee = Joint("RightLeg", points[pm.RightKnee], body_parts=[pa.RightLowerLegFront, pa.RightLowerLegBack])
 
-        left_ankle = Joint("leftAnkle", points[pm.LeftAnkle], body_parts=[pa.LeftFeet])
-        right_ankle = Joint("rightAnkle", points[pm.RightAnkle], body_parts=[pa.RightFeet])
+        left_ankle = Joint("LeftFoot", points[pm.LeftAnkle], body_parts=[pa.LeftFeet])
+        right_ankle = Joint("RightFoot", points[pm.RightAnkle], body_parts=[pa.RightFeet])
 
         # construct skeleton
         hip.add_child(spine1, left_hip, right_hip)
 
         spine1.add_child(spine2)
         spine2.add_child(spine3)
-        spine3.add_child(neck, left_shoulder, right_shoulder)
+        spine3.add_child(neck, left_clavicle, right_clavicle)
 
         neck.add_child(head)
 
         # arms
+        left_clavicle.add_child(left_shoulder)
+        right_clavicle.add_child(right_shoulder)
         left_shoulder.add_child(left_elbow)
         left_elbow.add_child(left_wrist)
         right_shoulder.add_child(right_elbow)
@@ -215,12 +220,25 @@ class InstanceRig:
 
         _joints.center_depths(mesh, list(hip))
 
+        # A front ray would put the toes halfway between the heel and the tip.
+        vertices = np.asarray(mesh.vertices)
+        for foot, other, name in ((left_ankle, right_ankle, "LeftToeBase"), (right_ankle, left_ankle, "RightToeBase")):
+            foot.add_child(Joint(name, _joints.toe_base(vertices, foot.world_position, other.world_position)))
+
         # calculate global directions
         skeleton_right = np.array([0, 0, 1])
         skeleton_forward = np.array([1, 0, 0])
         skeleton_up = np.array([0, 1, 0])  # todo: maybe use: shoulder_center - hip_center
 
         self._calculate_world_rotation(skeleton_right, skeleton_forward, skeleton_up, hip)
+        for foot in (left_ankle, right_ankle):
+            # Aim the foot at the ball and keep the toes parallel to the floor.
+            toe = foot.children[0]
+            x, y, z = toe.world_position - foot.world_position
+            yaw = np.arctan2(x, z)
+            pitch = np.arctan2(np.hypot(x, z), y)
+            foot.world_rotation = np.degrees([pitch, yaw, 0])
+            toe.world_rotation = np.array([90, np.degrees(yaw), 0])
 
         return hip
 
@@ -327,6 +345,7 @@ class InstanceRig:
             weights[:, 0] = 1.0
 
         self._repair_distant_weights(joints, vertices, joint_ids, weights)
+        self._split_shoulder_and_toe_weights(joints, vertices, joint_ids, weights)
 
         if self.debug:
             colors = self._create_weight_colors(
@@ -338,6 +357,51 @@ class InstanceRig:
             )
 
         return joint_ids, weights
+
+    @staticmethod
+    def _split_shoulder_and_toe_weights(
+        joints: list[Joint], vertices: np.ndarray, ids: np.ndarray, weights: np.ndarray
+    ):
+        # BodyPix has no separate labels for the clavicles or toes. Split only
+        # the corresponding chest and foot influences, keeping four slots.
+        indices = {joint.name: i for i, joint in enumerate(joints)}
+        for name, child in indices.items():
+            if name not in ("LeftShoulder", "RightShoulder", "LeftToeBase", "RightToeBase"):
+                continue
+            joint = joints[child]
+            parent = indices[joint.parent.name]
+            rows, cols = np.nonzero((ids == parent) & (weights > 0))
+            points = vertices[rows]
+            if joint.is_leaf:
+                # Blend across the ball of the foot, measured along the sole.
+                axis = joint.world_position - joint.parent.world_position
+                axis[1] = 0
+                length = np.linalg.norm(axis)
+                if not length:
+                    continue
+                along = (points - joint.world_position) @ axis / length**2
+                fraction = np.clip(0.3 + along * 2.5, 0, 1)
+            else:
+                # Limit the chest split to the region along this clavicle.
+                axis = joint.children[0].world_position - joint.world_position
+                length = np.linalg.norm(axis)
+                if not length:
+                    continue
+                delta = points - joint.world_position
+                along = delta @ axis / length**2
+                distance = np.linalg.norm(delta - along[:, None] * axis, axis=1)
+                fraction = np.clip(along + 0.25, 0, 1) * np.clip(1 - distance / length, 0, 1)
+
+            free = weights[rows].argmin(axis=1)
+            split = (fraction > 0) & (weights[rows, free] == 0)
+            r, source, target = rows[split], cols[split], free[split]
+            ids[r, target] = child
+            weights[r, target] = weights[r, source] * fraction[split]
+            weights[r, source] -= weights[r, target]
+            ids[r, source] = np.where(weights[r, source] > 0, parent, 0)
+            order = np.argsort(-weights[r], axis=1)
+            ids[r] = np.take_along_axis(ids[r], order, axis=1)
+            weights[r] = np.take_along_axis(weights[r], order, axis=1)
 
     def _repair_distant_weights(self, joints: list[Joint], vertices: np.ndarray, ids: np.ndarray, weights: np.ndarray):
         # A front view can project unrelated limbs onto the same pixel. Enclose
