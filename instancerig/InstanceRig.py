@@ -16,12 +16,11 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
-from instancerig import _math, _vision, _io, _gltf, _preview
+from instancerig import _joints, _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa, PART_ID_TO_NAME
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
 from instancerig._pose_correction import TPoseConverter
-from instancerig.model import Vector
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
@@ -144,61 +143,54 @@ class InstanceRig:
             _preview.preview_3d_keypoints(self._mesh, results)
 
         # calculate full skeleton rig
-        root_joint = self._interpolate_joints(keypoints)
+        root_joint = self._interpolate_joints(mesh, keypoints)
 
         if self.debug:
             _preview.render_joints(self._mesh, root_joint)
 
         return root_joint
 
-    def _interpolate_joints(self, keypoints: Dict[int, KeyPoint3]) -> Joint:
-        # helper methods
-        def kp(id: int) -> KeyPoint3:
-            return keypoints[id]
+    def _interpolate_joints(self, mesh: geometry.TriangleMesh, keypoints: Dict[int, KeyPoint3]) -> Joint:
+        points = _joints.refine_landmarks(np.asarray(mesh.vertices), keypoints, self.body_pix.result)
+        hip_center = (points[pm.LeftHip] + points[pm.RightHip]) / 2
+        shoulder_center = (points[pm.LeftShoulder] + points[pm.RightShoulder]) / 2
 
-        def p(id: int) -> Vector:
-            return kp(id).predicted_position
+        # Space the spine between the pelvis and shoulders. Sample the depth of each
+        # pivot independently below so the spine can follow the shape of the torso.
+        spine = np.linspace(hip_center, shoulder_center, 5)
+        hip = Joint("hip", hip_center, body_parts=[pa.TorsoFront, pa.TorsoBack])
+        spine1 = Joint("spine1", spine[1], body_parts=[pa.Spine1])
+        spine2 = Joint("spine2", spine[2], body_parts=[pa.Spine2])
+        spine3 = Joint("spine3", spine[3], body_parts=[pa.Spine3])
 
-        def lerp(id_a: int, id_b: int, t: float) -> Vector:
-            a, b = p(id_a), p(id_b)
-            return _math.interpolate(a, b, t)
-
-        # predict intermediate points
-        hip_center = lerp(pm.LeftHip, pm.RightHip, 0.5)
-        shoulder_center = lerp(pm.LeftShoulder, pm.RightShoulder, 0.5)
-
-        # create individual joints
-        hip = Joint(
-            "hip", _math.interpolate(hip_center, shoulder_center, 0.2), body_parts=[pa.TorsoFront, pa.TorsoBack]
-        )
-        spine1 = Joint("spine1", _math.interpolate(hip_center, shoulder_center, 0.5), body_parts=[pa.Spine1])
-        spine2 = Joint("spine2", _math.interpolate(hip_center, shoulder_center, 0.7), body_parts=[pa.Spine2])
-        spine3 = Joint("spine3", _math.interpolate(hip_center, shoulder_center, 0.9), body_parts=[pa.Spine3])
-
-        neck = Joint("neck", _math.interpolate(shoulder_center, p(pm.Nose), 0.5), body_parts=[pa.Neck])
-        head = Joint("head", p(pm.Nose), body_parts=[pa.RightFace, pa.LeftFace])
+        # The head rotates at the base of the skull, below the nose landmark.
+        neck_base, skull_base = np.linspace(shoulder_center, points[pm.Nose], 4)[1:3]
+        neck = Joint("neck", neck_base, body_parts=[pa.Neck])
+        head = Joint("head", skull_base, body_parts=[pa.RightFace, pa.LeftFace])
 
         left_shoulder = Joint(
-            "leftShoulder", p(pm.LeftShoulder), body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack]
+            "leftShoulder", points[pm.LeftShoulder], body_parts=[pa.LeftUpperArmFront, pa.LeftUpperArmBack]
         )
         right_shoulder = Joint(
-            "rightShoulder", p(pm.RightShoulder), body_parts=[pa.RightUpperArmFront, pa.RightUpperArmBack]
+            "rightShoulder", points[pm.RightShoulder], body_parts=[pa.RightUpperArmFront, pa.RightUpperArmBack]
         )
 
-        left_elbow = Joint("leftElbow", p(pm.LeftElbow), body_parts=[pa.LeftLowerArmFront, pa.LeftLowerArmBack])
-        right_elbow = Joint("rightElbow", p(pm.RightElbow), body_parts=[pa.RightLowerArmFront, pa.RightLowerArmBack])
+        left_elbow = Joint("leftElbow", points[pm.LeftElbow], body_parts=[pa.LeftLowerArmFront, pa.LeftLowerArmBack])
+        right_elbow = Joint(
+            "rightElbow", points[pm.RightElbow], body_parts=[pa.RightLowerArmFront, pa.RightLowerArmBack]
+        )
 
-        left_wrist = Joint("leftWrist", p(pm.LeftWrist), body_parts=[pa.LeftHand])
-        right_wrist = Joint("rightWrist", p(pm.RightWrist), body_parts=[pa.RightHand])
+        left_wrist = Joint("leftWrist", points[pm.LeftWrist], body_parts=[pa.LeftHand])
+        right_wrist = Joint("rightWrist", points[pm.RightWrist], body_parts=[pa.RightHand])
 
-        left_hip = Joint("leftHip", p(pm.LeftHip), body_parts=[pa.LeftUpperLegFront, pa.LeftUpperLegBack])
-        right_hip = Joint("rightHip", p(pm.RightHip), body_parts=[pa.RightUpperLegFront, pa.RightUpperLegBack])
+        left_hip = Joint("leftHip", points[pm.LeftHip], body_parts=[pa.LeftUpperLegFront, pa.LeftUpperLegBack])
+        right_hip = Joint("rightHip", points[pm.RightHip], body_parts=[pa.RightUpperLegFront, pa.RightUpperLegBack])
 
-        left_knee = Joint("leftKnee", p(pm.LeftKnee), body_parts=[pa.LeftLowerLegFront, pa.LeftLowerLegBack])
-        right_knee = Joint("rightKnee", p(pm.RightKnee), body_parts=[pa.RightLowerLegFront, pa.RightLowerLegBack])
+        left_knee = Joint("leftKnee", points[pm.LeftKnee], body_parts=[pa.LeftLowerLegFront, pa.LeftLowerLegBack])
+        right_knee = Joint("rightKnee", points[pm.RightKnee], body_parts=[pa.RightLowerLegFront, pa.RightLowerLegBack])
 
-        left_ankle = Joint("leftAnkle", p(pm.LeftAnkle), body_parts=[pa.LeftFeet])
-        right_ankle = Joint("rightAnkle", p(pm.RightAnkle), body_parts=[pa.RightFeet])
+        left_ankle = Joint("leftAnkle", points[pm.LeftAnkle], body_parts=[pa.LeftFeet])
+        right_ankle = Joint("rightAnkle", points[pm.RightAnkle], body_parts=[pa.RightFeet])
 
         # construct skeleton
         hip.add_child(spine1, left_hip, right_hip)
@@ -221,7 +213,7 @@ class InstanceRig:
         right_hip.add_child(right_knee)
         right_knee.add_child(right_ankle)
 
-        # calculate rotations
+        _joints.center_depths(mesh, list(hip))
 
         # calculate global directions
         skeleton_right = np.array([0, 0, 1])
@@ -257,15 +249,8 @@ class InstanceRig:
 
     @staticmethod
     def _project_vertices(vertices: np.ndarray, width: int, height: int) -> np.ndarray:
-        # Muke's front view centers the mesh, scales its largest extent to one
-        # and uses an orthographic camera with a 1.1 wide view.
-        low, high = vertices.min(axis=0), vertices.max(axis=0)
-        extent = (high - low).max()
-        if extent == 0:
-            raise ValueError("Cannot project a mesh with zero extent.")
-        scale = min(width / 1.1, height) / extent
-        xy = vertices[:, :2] - (low + high)[:2] / 2
-        pixels = xy * [scale, -scale] + [width / 2, height / 2]
+        center, scale = _joints.front_projection(vertices, width, height)
+        pixels = (vertices[:, :2] - center) * scale + [width / 2, height / 2]
         return pixels.clip(0, [width - 1, height - 1]).astype(np.int32)
 
     def generate_skin(self, root_joint: Joint) -> Tuple[np.ndarray, np.ndarray]:
@@ -358,7 +343,14 @@ class InstanceRig:
         # A front view can project unrelated limbs onto the same pixel. Enclose
         # each bone in a sphere and allow a further 10% of body height for clothing.
         starts = np.array([j.world_position for j in joints])
-        ends = np.array([j.children[0].world_position if j.is_link else j.world_position for j in joints])
+        # At a fork the bone still extends towards its children, e.g. from the
+        # upper chest to the shoulder girdle. Treat only leaf joints as points.
+        ends = np.array(
+            [
+                np.mean([child.world_position for child in j.children], axis=0) if j.children else j.world_position
+                for j in joints
+            ]
+        )
         centers = (starts + ends) / 2
         radii = np.linalg.norm(ends - starts, axis=1) / 2
         rows, columns = np.nonzero(weights)

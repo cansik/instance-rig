@@ -1,0 +1,94 @@
+import numpy as np
+import open3d as o3d
+from muke.model.KeyPoint3 import KeyPoint3
+from visiongraph_bodypix import BodyPixPose
+
+from instancerig.BodyPixMapping import BodyPixPartMapping as pa
+from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
+from instancerig.model.Joint import Joint
+
+
+def front_projection(vertices: np.ndarray, width: int, height: int):
+    # Muke centers the mesh, scales its largest extent to one and uses a 1.1 wide orthographic view.
+    low, high = vertices.min(axis=0), vertices.max(axis=0)
+    extent = (high - low).max()
+    if extent == 0:
+        raise ValueError("Cannot project a mesh with zero extent.")
+    scale = min(width / 1.1, height) / extent
+    return (low + high)[:2] / 2, np.array([scale, -scale])
+
+
+def _balance_limb(start: np.ndarray, middle: np.ndarray, end: np.ndarray, fraction: float):
+    # Adjust only along the limb, preserving the sideways bend of the elbow or knee.
+    axis = end[:2] - start[:2]
+    length_squared = axis @ axis
+    if length_squared == 0:
+        return
+    offset = middle[:2] - start[:2]
+    along = (offset @ axis) / length_squared
+    if abs(along - fraction) < 0.15:
+        middle[:2] += (fraction - along) * axis
+
+
+def refine_landmarks(vertices: np.ndarray, keypoints: dict[int, KeyPoint3], pose: BodyPixPose) -> dict[int, np.ndarray]:
+    height, width = pose.mask.shape
+    center, scale = front_projection(vertices, width, height)
+    floor = vertices[:, 1].min()
+    stature = np.ptp(vertices[:, 1])
+    points = {}
+    for index, keypoint in keypoints.items():
+        # Recover the exact detector XY instead of snapping to the picked triangle's vertices.
+        point = np.array(keypoint.predicted_position, dtype=float)
+        landmark = pose.landmarks[index]
+        point[:2] = center + (np.array([landmark.x, landmark.y]) - 0.5) * [width, height] / scale
+        points[index] = point
+
+    parts = pose.body_parts_map
+    for side, arm_part in enumerate((pa.LeftUpperArmFront, pa.RightUpperArmFront)):
+        shoulder, elbow, wrist = (points[i + side] for i in (pm.LeftShoulder, pm.LeftElbow, pm.LeftWrist))
+        hip, knee, ankle = (points[i + side] for i in (pm.LeftHip, pm.LeftKnee, pm.LeftAnkle))
+
+        # Use the inner edge of the upper arm to locate the shoulder socket. Ignore
+        # isolated pixels and keep the landmark if the segment is too far away.
+        arm = ((parts == arm_part) | (parts == arm_part + 1)) & (pose.mask == 255)
+        columns = np.nonzero(arm)[1]
+        if columns.size:
+            edge = np.percentile(columns, 5 if shoulder[0] > center[0] else 95)
+            socket = center[0] + (edge - width / 2) / scale[0]
+            if abs(socket - shoulder[0]) < 0.05 * stature:
+                shoulder[0] = socket
+
+        # Small corrections for upright scans. The hip pivot sits above the thigh
+        # landmark. Blend the ankle estimate with its expected clearance above the sole.
+        hip[1] += 0.05 * (shoulder[1] - hip[1])
+        ankle[1] += np.clip((floor + 0.05 * stature - ankle[1]) / 2, -0.02 * stature, 0.02 * stature)
+        # Near-straight limbs are approximately evenly divided, with the
+        # upper arm slightly longer than the forearm.
+        _balance_limb(shoulder, elbow, wrist, 0.52)
+        _balance_limb(hip, knee, ankle, 0.5)
+    return points
+
+
+def center_depths(mesh: o3d.geometry.TriangleMesh, joints: list[Joint]):
+    # Cast a small cross of rays from both sides. Actual surface hits are less
+    # sensitive to triangle size than front vertices and back triangle centers.
+    low, high = mesh.get_min_bound(), mesh.get_max_bound()
+    height = high[1] - low[1]
+    offsets = height * 0.01 * np.array([[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]])
+    positions = np.array([j.world_position for j in joints])
+    rays = np.zeros((2, len(joints), len(offsets), 6), dtype=np.float32)
+    rays[:, :, :, :2] = positions[:, None, :2] + offsets
+    rays[0, :, :, 2] = low[2] - height
+    rays[1, :, :, 2] = high[2] + height
+    rays[0, :, :, 5] = 1
+    rays[1, :, :, 5] = -1
+
+    scene = o3d.t.geometry.RaycastingScene()
+    scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    hits = scene.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy()
+    back, front = rays[..., 2] + hits * rays[..., 5]
+    # Keep the initial estimate for holes, open surfaces or grazing rays.
+    for joint, lower, upper in zip(joints, back, front):
+        valid = upper - lower > height * 1e-5
+        if valid.sum() >= 3:
+            joint.world_position[2] = np.median((lower[valid] + upper[valid]) / 2)
