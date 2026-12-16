@@ -58,3 +58,46 @@ class BodyPixDetectorTest(TestCase):
         ids, weights = rigger.generate_skin(head)
         np.testing.assert_array_equal(ids[:, 0], [0, 1])
         np.testing.assert_allclose(weights.sum(axis=1), 1.0)
+
+    def test_front_projection_preserves_aspect_and_center(self):
+        vertices = np.array([[1, 3, 0], [2, 1, 0], [1.5, 2, 0]])
+        expected = [[30, 5], [80, 105], [55, 55]]
+        for points in (vertices, vertices * 3 + [10, -5, 4]):
+            np.testing.assert_array_equal(InstanceRig._project_vertices(points, 110, 110), expected)
+        with self.assertRaisesRegex(ValueError, "zero extent"):
+            InstanceRig._project_vertices(np.zeros((3, 3)), 110, 110)
+
+    def test_interpolated_mask_edge_is_not_a_face(self):
+        rigger = InstanceRig()
+        rigger._mesh = SimpleNamespace(vertices=np.array([[0, 1, 0], [1, 0, 0]], dtype=float))
+        mask = np.zeros((44, 44), dtype=np.uint8)
+        mask[:10, :10] = 255
+        mask[30:42, 30:42] = 255
+        mask[42:, 42:] = 254
+        parts = np.zeros_like(mask)
+        parts[30:42, 30:42] = pa.LeftHand
+        rigger.body_pix.result = SimpleNamespace(mask=mask, body_parts_map=parts)
+        head = Joint("head", body_parts=[pa.LeftFace])
+        head.add_child(Joint("wrist", body_parts=[pa.LeftHand]), Joint("neck", body_parts=[pa.Neck]), Joint("hip"))
+        rigger.smooth_weights_factor = 3
+        for smooth in (False, True):
+            rigger.smooth_weights = smooth
+            ids, weights = rigger.generate_skin(head)
+            np.testing.assert_array_equal(ids[:, 0], [0, 1])
+            np.testing.assert_allclose(weights[:, 0], 1)
+
+    def test_occluded_vertices_use_connected_neighbors(self):
+        rigger = InstanceRig()
+        # Two vertices share a pixel. Only one touches the back triangle.
+        vertices = np.array([[0, 0, 0], [0, 0, 1], [0.05, 0, 1], [0.05, 0.1, 1], [0, 0, 1.01]])
+        rigger._mesh = SimpleNamespace(triangles=np.array([[1, 2, 3]]))
+        joints = [Joint("front", vertices[0]), Joint("back", vertices[1]), Joint("neighbor", vertices[2])]
+        ids = np.zeros((5, 4), dtype=np.uint8)
+        ids[2:4, 0] = 2
+        weights = np.zeros((5, 4))
+        weights[:, 0] = 1.0
+        weights[2, :2] = [0.6, 0.4]
+        rigger._repair_distant_weights(joints, vertices, ids, weights)
+        # The hidden vertex inherits the adjacent label. The isolated one uses the closest joint.
+        np.testing.assert_array_equal(ids[:, 0], [0, 2, 2, 2, 1])
+        np.testing.assert_allclose(weights[:, 0], 1)

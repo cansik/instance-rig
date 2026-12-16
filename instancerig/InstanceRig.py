@@ -12,6 +12,9 @@ from numba import jit, prange
 from open3d import geometry
 from open3d.visualization import rendering
 from scipy.ndimage import distance_transform_edt
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
+from scipy.spatial import cKDTree
 
 from instancerig import _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
@@ -252,24 +255,36 @@ class InstanceRig:
         for child in joint.children:
             self._calculate_world_rotation(right, forward, up, child)
 
+    @staticmethod
+    def _project_vertices(vertices: np.ndarray, width: int, height: int) -> np.ndarray:
+        # Muke's front view centers the mesh, scales its largest extent to one
+        # and uses an orthographic camera with a 1.1 wide view.
+        low, high = vertices.min(axis=0), vertices.max(axis=0)
+        extent = (high - low).max()
+        if extent == 0:
+            raise ValueError("Cannot project a mesh with zero extent.")
+        scale = min(width / 1.1, height) / extent
+        xy = vertices[:, :2] - (low + high)[:2] / 2
+        pixels = xy * [scale, -scale] + [width / 2, height / 2]
+        return pixels.clip(0, [width - 1, height - 1]).astype(np.int32)
+
     def generate_skin(self, root_joint: Joint) -> Tuple[np.ndarray, np.ndarray]:
         result = self.body_pix.result
-        body, y, yh, x, xw = _vision.extract_largest_roi(self.body_pix.image)
+        height, width = result.mask.shape
+        vertices = np.asarray(self._mesh.vertices)
+        pixels = self._project_vertices(vertices, width, height)
+        x, y, w, h = cv2.boundingRect(pixels)
+        xw, yh = x + w, y + h
+        pixels -= (x, y)
         body_part_map = result.body_parts_map[y:yh, x:xw].copy()
-        body_part_mask = result.mask[y:yh, x:xw]
+        # BodyPix resizes its mask linearly but its part IDs with nearest-neighbor.
+        # At mixed edges, background ID 0 would otherwise become a left-face label.
+        body_part_mask = result.mask[y:yh, x:xw] == 255
         if not body_part_mask.any():
             raise RuntimeError("BodyPix could not segment the rendered mesh.")
 
         if self.debug:
-            cv2.imshow("Body Part Segmentation", body)
-
-        # project vertices (do not depend on uv)
-        vertices = np.asarray(self._mesh.vertices)
-
-        u = _math.normalize(vertices[:, 0])
-        v = 1.0 - _math.normalize(vertices[:, 1])
-
-        uv = np.column_stack([u, v])
+            cv2.imshow("Body Part Segmentation", self.body_pix.image[y:yh, x:xw])
 
         # generate new maps based on existing ones
         self._create_additional_map(
@@ -297,7 +312,7 @@ class InstanceRig:
 
             cv2.imshow("Body Colored Mask", body_colored_mask)
 
-            colors = self._create_part_colors(body_colored_mask, uv)
+            colors = self._create_part_colors(body_colored_mask, pixels)
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries(
                 [self._mesh], mesh_show_wireframe=True, width=_preview.PREVIEW_WIDTH, height=_preview.PREVIEW_HEIGHT
@@ -305,20 +320,32 @@ class InstanceRig:
 
             cv2.destroyAllWindows()
 
-        # Background and left face both use label 0. Extend the nearest foreground
-        # label to vertices just outside the predicted silhouette.
-        nearest = distance_transform_edt(body_part_mask == 0, return_distances=False, return_indices=True)
+        # Extend the nearest reliable part label to the silhouette.
+        nearest = distance_transform_edt(~body_part_mask, return_distances=False, return_indices=True)
         body_part_map = body_part_map[tuple(nearest)]
 
-        # create separate part maps - important: list index is relevant later for exports
-        joint_maps = np.stack([self._generate_joint_map(j, body_part_map) for j in list(root_joint)])
+        # Map part IDs in the same joint order as the exporter.
+        joints = list(root_joint)
+        part_to_joint = np.zeros(256, dtype=np.uint8)
+        for i, joint in enumerate(joints):
+            if joint.body_parts:
+                part_to_joint[list(joint.body_parts)] = i
+        joint_map = part_to_joint[body_part_map]
+        if self.smooth_weights:
+            kernel = (self.smooth_weights_factor, self.smooth_weights_factor)
+            joint_maps = np.stack([cv2.blur((joint_map == i).astype(np.float32), kernel) for i in range(len(joints))])
+            joint_ids, weights = self._create_skin_weights(joint_maps, pixels)
+        else:
+            joint_ids = np.zeros((len(vertices), 4), dtype=np.uint8)
+            weights = np.zeros((len(vertices), 4))
+            joint_ids[:, 0] = joint_map[pixels[:, 1], pixels[:, 0]]
+            weights[:, 0] = 1.0
 
-        # create weight painting
-        joint_ids, weights = self._create_skin_weights(joint_maps, uv)
+        self._repair_distant_weights(joints, vertices, joint_ids, weights)
 
         if self.debug:
             colors = self._create_weight_colors(
-                joint_ids, weights, uv, np.array(_preview.NICE_COLOR_SEQUENCE, dtype=np.float64)
+                joint_ids, weights, np.array(_preview.NICE_COLOR_SEQUENCE, dtype=np.float64)
             )
             self._mesh.vertex_colors = o3d.utility.Vector3dVector(colors)
             o3d.visualization.draw_geometries(
@@ -327,31 +354,47 @@ class InstanceRig:
 
         return joint_ids, weights
 
-    def _generate_joint_map(self, joint: Joint, combined_part_map: np.ndarray) -> np.ndarray:
-        # todo: generate joint map like additional
-        joint_map = np.zeros(shape=combined_part_map.shape, dtype=float)
+    def _repair_distant_weights(self, joints: list[Joint], vertices: np.ndarray, ids: np.ndarray, weights: np.ndarray):
+        # A front view can project unrelated limbs onto the same pixel. Enclose
+        # each bone in a sphere and allow a further 10% of body height for clothing.
+        starts = np.array([j.world_position for j in joints])
+        ends = np.array([j.children[0].world_position if j.is_link else j.world_position for j in joints])
+        centers = (starts + ends) / 2
+        radii = np.linalg.norm(ends - starts, axis=1) / 2
+        rows, columns = np.nonzero(weights)
+        assigned = ids[rows, columns]
+        distance = np.linalg.norm(vertices[rows] - centers[assigned], axis=1) - radii[assigned]
+        nearest, fallback = cKDTree(starts).query(vertices)
+        distant = distance > nearest[rows] + 0.1 * np.ptp(vertices[:, 1])
+        if not distant.any():
+            return
 
-        for part_id in joint.body_parts:
-            part_map = combined_part_map.copy()
-            part_map[combined_part_map != part_id] = 0.0
-            part_map[combined_part_map == part_id] = 1.0
-            joint_map += part_map
+        weights[rows[distant], columns[distant]] = 0
+        ids[rows[distant], columns[distant]] = 0
+        total = weights.sum(axis=1)
+        missing = total == 0
+        weights[~missing] /= total[~missing, None]
+        if not missing.any():
+            return
 
-        # apply media filter to filter small dots
-        # joint_map_i = (joint_map * 255).astype(np.uint8)
-        # joint_map = cv2.medianBlur(joint_map_i, 11)
-        # joint_map = joint_map.astype(np.uint64) / 255.0
-
-        # apply blur for edge smoothing
-        if self.smooth_weights:
-            joint_map = cv2.blur(joint_map, (self.smooth_weights_factor, self.smooth_weights_factor))
-
-        # todo: use object mask to fix jumping over white => object mask: image[image == 0]
-
-        # limit to 0-1
-        joint_map = np.clip(joint_map, 0.0, 1.0)
-
-        return joint_map
+        # Inherit from the closest valid vertex along triangle edges. Disconnected
+        # pieces without any valid labels fall back to their nearest joint.
+        ids[missing, 0] = fallback[missing]
+        weights[missing, 0] = 1
+        triangles = np.asarray(self._mesh.triangles)
+        triangles = triangles[missing[triangles].any(axis=1)]
+        if not len(triangles):
+            return
+        a = triangles.ravel()
+        b = np.roll(triangles, 1, axis=1).ravel()
+        length = np.linalg.norm(vertices[a] - vertices[b], axis=1)
+        graph = csr_matrix((length, (a, b)), shape=(len(vertices), len(vertices)))
+        seeds = np.unique(a[~missing[a]])
+        if len(seeds):
+            _, _, source = dijkstra(graph, directed=False, indices=seeds, min_only=True, return_predecessors=True)
+            repair = missing & (source >= 0)
+            ids[repair] = ids[source[repair]]
+            weights[repair] = weights[source[repair]]
 
     def _create_additional_map(
         self,
@@ -407,18 +450,15 @@ class InstanceRig:
 
     @staticmethod
     @jit(nopython=True)
-    def _create_skin_weights(joint_maps: np.ndarray, uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _create_skin_weights(joint_maps: np.ndarray, pixels: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         joints_per_vertex = 4
-        vertex_count = len(uv)
+        vertex_count = len(pixels)
 
         joint_ids = np.zeros(shape=(vertex_count, joints_per_vertex), dtype=np.uint8)
         weights = np.zeros(shape=(vertex_count, joints_per_vertex), dtype=np.float64)
 
-        h, w = joint_maps[0].shape[:2]
-
-        for i in prange(len(uv)):
-            x = min(int(uv[i, 0] * w), w - 1)
-            y = min(int(uv[i, 1] * h), h - 1)
+        for i in prange(vertex_count):
+            x, y = pixels[i]
 
             weights_per_joints = [(jm[y, x], mid) for mid, jm in enumerate(joint_maps)]
             top_weights_and_ids = sorted(weights_per_joints, reverse=True)[:joints_per_vertex]
@@ -437,14 +477,11 @@ class InstanceRig:
 
     @staticmethod
     @jit(nopython=True)
-    def _create_part_colors(color_map: np.ndarray, uv: np.ndarray) -> np.ndarray:
-        vertex_count = len(uv)
+    def _create_part_colors(color_map: np.ndarray, pixels: np.ndarray) -> np.ndarray:
+        vertex_count = len(pixels)
         colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)
-        h, w = color_map.shape[:2]
-
-        for i in prange(len(uv)):
-            x = min(int(uv[i, 0] * w), w - 1)
-            y = min(int(uv[i, 1] * h), h - 1)
+        for i in prange(vertex_count):
+            x, y = pixels[i]
             color = color_map[y, x] / 255.0
 
             # bgr color
@@ -456,13 +493,11 @@ class InstanceRig:
 
     @staticmethod
     @jit(nopython=True)
-    def _create_weight_colors(
-        joint_ids: np.ndarray, weights: np.ndarray, uv: np.ndarray, color_sequence: np.ndarray
-    ) -> np.ndarray:
-        vertex_count = len(uv)
+    def _create_weight_colors(joint_ids: np.ndarray, weights: np.ndarray, color_sequence: np.ndarray) -> np.ndarray:
+        vertex_count = len(weights)
         colors = np.zeros(shape=(vertex_count, 3), dtype=np.float64)
 
-        for i in prange(len(uv)):
+        for i in prange(vertex_count):
             current_ids = joint_ids[i]
             current_weights = weights[i]
 
