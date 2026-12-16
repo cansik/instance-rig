@@ -1,4 +1,3 @@
-import logging
 import os.path
 from typing import Optional, Dict, Callable, Tuple, Sequence
 
@@ -12,7 +11,7 @@ from muke.model.MukeConfiguration import MukeConfiguration
 from numba import jit, prange
 from open3d import geometry
 from open3d.visualization import rendering
-from tf_bodypix.model import BodyPixResultWrapper
+from scipy.ndimage import distance_transform_edt
 
 from instancerig import _math, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
@@ -23,9 +22,7 @@ from instancerig.model import Vector
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
-_KEYPOINTS_PKL_PATH = "_keypoints.pkl"
-_SEG_RESULT_PKL_PATH = "_segresult.pkl"
-_SEG_INPUT_PKL_PATH = "_seginput.pkl"
+_PREDICTION_PKL_PATH = "_bodypix.pkl"
 
 
 class InstanceRig:
@@ -121,22 +118,23 @@ class InstanceRig:
         # predict 3d points
         self.body_pix.reset()
 
-        keypoints_pkl_file = f"{self._generic_out_path}{_KEYPOINTS_PKL_PATH}"
-        if not self.skip_prediction or not os.path.exists(keypoints_pkl_file):
+        prediction_file = f"{self._generic_out_path}{_PREDICTION_PKL_PATH}"
+        if self.skip_prediction and os.path.exists(prediction_file):
+            results, self.body_pix.result, self.body_pix.image = _io.load_object(prediction_file)
+        else:
             results = self.muke.detect(mesh, views=self.render_views, material=material)
 
             if self.store_predictions:
-                _io.save_object(keypoints_pkl_file, results)
-        else:
-            results = _io.load_object(keypoints_pkl_file)
+                _io.save_object(prediction_file, (results, self.body_pix.result, self.body_pix.image))
 
         keypoints = {kp.index: kp for kp in results}
 
         # check if all necessary keypoints are available
-        missing_key_points = sorted(list(set(PART_ID_TO_NAME.keys()) - set(keypoints.keys())))
-        if len(missing_key_points) > 0:
-            keypoint_names = ", ".join([f"{ki}:{PART_ID_TO_NAME[ki]}" for ki in missing_key_points])
-            logging.warning(f"Keyponts {keypoint_names} could not be detected in 3d model.")
+        required = {pm.Nose, *range(pm.LeftShoulder, pm.RightAnkle + 1)}
+        missing = sorted(required - keypoints.keys())
+        if missing:
+            names = ", ".join(PART_ID_TO_NAME[i] for i in missing)
+            raise RuntimeError(f"Could not detect required joints in the mesh: {names}")
 
         # display joints
         if self.debug:
@@ -255,28 +253,12 @@ class InstanceRig:
             self._calculate_world_rotation(right, forward, up, child)
 
     def generate_skin(self, root_joint: Joint) -> Tuple[np.ndarray, np.ndarray]:
-        seg_result_pkl_file = f"{self._generic_out_path}{_SEG_RESULT_PKL_PATH}"
-        seg_input_pkl_file = f"{self._generic_out_path}{_SEG_INPUT_PKL_PATH}"
-        if not self.skip_prediction or not os.path.exists(seg_result_pkl_file):
-            result: BodyPixResultWrapper = self.body_pix.result
-            image: np.ndarray = self.body_pix.image
-
-            if self.store_predictions:
-                _io.save_object(seg_result_pkl_file, result)
-                _io.save_object(seg_input_pkl_file, image)
-        else:
-            result: BodyPixResultWrapper = _io.load_object(seg_result_pkl_file)
-            image: np.ndarray = _io.load_object(seg_input_pkl_file)
-
-        full_mask = result.get_mask(0)
-        body_mask = result.get_mask(0.1)
-        body_mask = np.squeeze(np.array(body_mask, dtype=np.uint8))
-        part_map = result.get_scaled_part_segmentation(full_mask)
-        colored_mask = result.get_colored_part_mask(full_mask).astype(np.uint8)
-
-        body, y, yh, x, xw = _vision.extract_largest_roi(image)
-        body_part_map = _vision.extract_roi(part_map, (x, y, xw - x, yh - y), copy=True)
-        body_part_mask = _vision.extract_roi(body_mask, (x, y, xw - x, yh - y), copy=True)
+        result = self.body_pix.result
+        body, y, yh, x, xw = _vision.extract_largest_roi(self.body_pix.image)
+        body_part_map = result.body_parts_map[y:yh, x:xw].copy()
+        body_part_mask = result.mask[y:yh, x:xw]
+        if not body_part_mask.any():
+            raise RuntimeError("BodyPix could not segment the rendered mesh.")
 
         if self.debug:
             cv2.imshow("Body Part Segmentation", body)
@@ -310,7 +292,8 @@ class InstanceRig:
             im_color = cv2.applyColorMap(normalized_body_part_map, cv2.COLORMAP_TURBO)
             cv2.imshow("Additional Body Part Map", im_color)
 
-            body_colored_mask = _vision.extract_roi(colored_mask, (x, y, xw - x, yh - y), copy=True)
+            body_colored_mask = result.colored_part_map[y:yh, x:xw]
+            body_colored_mask[body_part_mask == 0] = 0
 
             cv2.imshow("Body Colored Mask", body_colored_mask)
 
@@ -321,6 +304,11 @@ class InstanceRig:
             )
 
             cv2.destroyAllWindows()
+
+        # Background and left face both use label 0. Extend the nearest foreground
+        # label to vertices just outside the predicted silhouette.
+        nearest = distance_transform_edt(body_part_mask == 0, return_distances=False, return_indices=True)
+        body_part_map = body_part_map[tuple(nearest)]
 
         # create separate part maps - important: list index is relevant later for exports
         joint_maps = np.stack([self._generate_joint_map(j, body_part_map) for j in list(root_joint)])
@@ -380,8 +368,10 @@ class InstanceRig:
         body_parts_ids = np.array(body_parts)
 
         masked_body_part_map = body_part_map.copy()
-        masked_body_part_map[body_part_mask == 0] = 254
+        masked_body_part_map[body_part_mask == 0] = pa.NoMapping
         joint_map_condition = np.any(masked_body_part_map[:, :, np.newaxis] == body_parts_ids, axis=2)
+        if not joint_map_condition.any():
+            return
 
         joint_map = np.zeros(shape=body_part_map.shape, dtype=np.uint8)
         joint_map[joint_map_condition] = 255

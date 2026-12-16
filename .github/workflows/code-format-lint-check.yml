@@ -21,13 +21,10 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version-file: ".python-version"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
-
-      - name: Sync (lint deps)
-        run: uv sync --frozen --group lint
 
       - name: Ruff format check
         run: make fmt-check

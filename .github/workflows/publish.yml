@@ -34,7 +34,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version-file: ".python-version"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
@@ -49,9 +49,6 @@ jobs:
           EOF
           )
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Install dependencies
-        run: uv sync --dev
 
       - name: Build
         run: make build

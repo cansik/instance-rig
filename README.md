@@ -39,7 +39,7 @@ The mesh vertices are bound to the skeleton using a "weight painting" process de
 
 ## Installation
 
-You can install the package directly via pip:
+Requires Python 3.12 or newer.
 
 ```bash
 pip install instance-rig
@@ -80,7 +80,9 @@ uv run --group demo demo/gradio-demo.py
 
 ## Model Assets and Caching
 
-The required model files are automatically downloaded on the first run and stored in a user-writable cache directory:
+BodyPix downloads its ONNX model on first use. On Apple Silicon it uses Core ML with CPU fallback. Other platforms use ONNX Runtime on CPU.
+
+The model cache defaults to the following locations.
 - **Linux/macOS**: `~/.cache/instancerig`
 - **Windows**: `%LOCALAPPDATA%\instancerig`
 
