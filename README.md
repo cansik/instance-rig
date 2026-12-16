@@ -88,6 +88,14 @@ The model cache defaults to the following locations.
 
 You can override this location by setting the `INSTANCERIG_CACHE_DIR` environment variable. For offline environments, pre-download the model files and place them in this directory.
 
+## Benchmark
+
+`make benchmark` downloads four [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) characters and rigs each in its original A-pose and a generated T-pose. The inputs contain only textured geometry. Reports, renders and exported GLBs go to `.benchmark/results/`.
+
+The benchmark maps the reference rigs to 18 joints and measures joint error, per-vertex weight L1 distance and vertex displacement error after 60° elbow and knee bends. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
+
+To compare smoothing, run `uv run --group benchmark python -m benchmark.compare --smooth-weights --output .benchmark/smoothed`.
+
 ## Limitations
 
 * **Pose Assumption**: The system assumes the input mesh is centered and facing forward (typically +Z or -Z depending on coordinate system) in a T-pose or A-pose.

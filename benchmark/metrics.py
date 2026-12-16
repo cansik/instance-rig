@@ -1,0 +1,146 @@
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from pygltflib import GLTF2
+from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation
+
+
+@dataclass
+class Skin:
+    vertices: np.ndarray
+    joints: dict[str, np.ndarray]
+    weights: dict[str, np.ndarray]
+
+
+def t_pose(skin: Skin) -> Skin:
+    """Straighten both arms with the reference skin, preserving the shoulder pivots."""
+    vertices = skin.vertices.copy()
+    joints = skin.joints.copy()
+    for side, sign in (("left", 1), ("right", -1)):
+        shoulder, elbow, wrist = [side + joint for joint in ("Shoulder", "Elbow", "Wrist")]
+        for start, end, influences in ((shoulder, elbow, [shoulder]), (elbow, wrist, [elbow, wrist])):
+            bone = skin.joints[end] - skin.joints[start]
+            rotation, _ = Rotation.align_vectors([sign, 0, 0], bone)
+            joints[end] = joints[start] + rotation.apply(bone)
+            transformed = joints[start] + rotation.apply(skin.vertices - skin.joints[start])
+            weight = sum(skin.weights[name] for name in influences)
+            vertices += weight[:, None] * (transformed - skin.vertices)
+    return Skin(vertices, joints, skin.weights)
+
+
+def bend(skin: Skin, reference: Skin) -> np.ndarray:
+    """Apply identical 60-degree bends to both skins around their own pivots."""
+    vertices = skin.vertices.copy()
+    for side in ("left", "right"):
+        for start, end, forward in (("Elbow", "Wrist", 1), ("Knee", "Ankle", -1)):
+            pivot = skin.joints[side + start]
+            weight = skin.weights[side + start] + skin.weights[side + end]
+            offset = skin.vertices - pivot
+            # A horizontal T-pose arm needs a different bend axis from an A-pose arm.
+            bone = reference.joints[side + end] - reference.joints[side + start]
+            axis = np.cross(bone, [0, 0, forward])
+            rotation = Rotation.from_rotvec(np.radians(60) * axis / np.linalg.norm(axis))
+            vertices += weight[:, None] * (rotation.apply(offset) - offset)
+    return vertices
+
+
+def compare(reference: Skin, prediction: Skin) -> dict:
+    # OBJ import can reorder vertices and split them at UV seams.
+    distance, index = cKDTree(prediction.vertices).query(reference.vertices)
+    reverse, _ = cKDTree(reference.vertices).query(prediction.vertices)
+    if max(distance.max(), reverse.max()) > 1e-5:
+        raise ValueError("The exported vertices do not match the input geometry")
+
+    errors = {name: float(np.linalg.norm(prediction.joints[name] - p) * 1000) for name, p in reference.joints.items()}
+    # Count each original vertex once, even if the exporter duplicated it at a seam.
+    names = np.array(list(reference.weights))
+    expected = np.stack(list(reference.weights.values()))
+    actual = np.stack([prediction.weights[k][index] for k in names])
+    weight_error = np.abs(actual - expected).sum(axis=0)
+    bend_error = np.linalg.norm(bend(reference, reference) - bend(prediction, reference)[index], axis=1) * 1000
+    mismatches = Counter(
+        f"{a} -> {b}" for a, b in zip(names[expected.argmax(axis=0)], names[actual.argmax(axis=0)]) if a != b
+    )
+    return {
+        "joint_mm": float(np.mean(list(errors.values()))),
+        "joints_mm": errors,
+        "limb_joint_mm": float(np.mean([v for k, v in errors.items() if k.startswith(("left", "right"))])),
+        "weight_l1": float(weight_error.mean()),
+        "dominant_joint_mismatches": dict(mismatches.most_common()),
+        "bend_mm": float(bend_error.mean()),
+        "bend_p95_mm": float(np.percentile(bend_error, 95)),
+    }
+
+
+def read_glb(path: Path) -> tuple[Skin, dict]:
+    """Read the exported skin back from disk, including its parent transforms."""
+    gltf = GLTF2.load_binary(str(path))
+    data = gltf.binary_blob()
+
+    def read(index):
+        accessor = gltf.accessors[index]
+        view = gltf.bufferViews[accessor.bufferView]
+        if view.byteStride or accessor.sparse or accessor.normalized:
+            raise ValueError("Expected tightly packed, unnormalized skin data")
+        dtype = {5121: "u1", 5123: "<u2", 5126: "<f4"}[accessor.componentType]
+        width = {"VEC3": 3, "VEC4": 4, "MAT4": 16}[accessor.type]
+        offset = (view.byteOffset or 0) + (accessor.byteOffset or 0)
+        return np.frombuffer(data, dtype, accessor.count * width, offset).reshape(-1, width)
+
+    world = {}
+
+    def visit(index, parent):
+        if index in world:
+            raise ValueError("Duplicate node in skeleton")
+        node = gltf.nodes[index]
+        local = np.eye(4)
+        if node.matrix:
+            local = np.array(node.matrix).reshape(4, 4).T
+        else:
+            local[:3, 3] = node.translation or [0, 0, 0]
+            rotation = Rotation.from_quat(node.rotation or [0, 0, 0, 1])
+            local[:3, :3] = rotation.as_matrix() * (node.scale or [1, 1, 1])
+        world[index] = parent @ local
+        for child in node.children:
+            visit(child, world[index])
+
+    for root in gltf.scenes[gltf.scene or 0].nodes:
+        visit(root, np.eye(4))
+
+    (node,) = [gltf.nodes[i] for i in world if gltf.nodes[i].skin is not None]
+    skin = gltf.skins[node.skin]
+    (primitive,) = gltf.meshes[node.mesh].primitives
+    attributes = primitive.attributes
+    vertices = read(attributes.POSITION)
+    ids = read(attributes.JOINTS_0)
+    weights = read(attributes.WEIGHTS_0)
+    if ids.shape != weights.shape or len(ids) != len(vertices) or ids.max() >= len(skin.joints):
+        raise ValueError("Invalid vertex or joint indices")
+    if np.any(weights < 0) or not np.allclose(weights.sum(axis=1), 1, atol=1e-5):
+        raise ValueError("Invalid or unnormalized weights")
+
+    names = [gltf.nodes[i].name for i in skin.joints]
+    matrices = np.stack([world[i] for i in skin.joints])
+    inverse_bind = read(skin.inverseBindMatrices).reshape(-1, 4, 4).transpose(0, 2, 1)
+    if inverse_bind.shape != matrices.shape or len(set(names)) != len(names):
+        raise ValueError("Inconsistent skin joints")
+    bind_error = np.abs(matrices @ inverse_bind - np.eye(4)).max()
+    if not np.isfinite(bind_error) or bind_error > 1e-4:
+        raise ValueError(f"Skin does not reproduce the bind pose (max matrix error {bind_error:.3g})")
+
+    joints = dict(zip(names, matrices[:, :3, 3]))
+    dense = {name: (weights * (ids == i)).sum(axis=1) for i, name in enumerate(names)}
+    material = gltf.materials[primitive.material] if primitive.material is not None else None
+    pbr = material.pbrMetallicRoughness if material else None
+    color = pbr.baseColorTexture if pbr else None
+    textured = False
+    if color is not None:
+        source = gltf.textures[color.index].source
+        uv = getattr(attributes, f"TEXCOORD_{color.texCoord or 0}", None)
+        if source is not None and uv is not None:
+            image = gltf.images[source]
+            textured = image.bufferView is not None or bool(image.uri)
+    return Skin(vertices, joints, dense), {"bind_max_error": float(bind_error), "base_color_texture": textured}

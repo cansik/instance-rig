@@ -1,0 +1,120 @@
+import argparse
+import json
+import platform
+from functools import partial
+from itertools import pairwise
+from pathlib import Path
+from time import perf_counter
+
+import cv2
+import numpy as np
+from visiongraph_bodypix import BodyPixBackend
+
+from benchmark.metrics import Skin, compare, read_glb
+from benchmark.rocketbox import CHARACTERS, REVISION, prepare
+from instancerig import _gltf
+from instancerig.InstanceRig import InstanceRig
+
+
+def timed_run(rigger: InstanceRig, path: Path, output: Path) -> dict:
+    # Use the CLI pipeline, including mesh import and GLB export. Exclude evaluation.
+    times = []
+
+    def mark(stage):
+        times.append((stage, perf_counter()))
+
+    rigger.on_progress = mark
+    mark("load")
+    rigger.auto_rig(str(path), str(output))
+    mark("end")
+    timings = {stage: (end - start) * 1000 for (stage, start), (_, end) in pairwise(times)}
+    timings["total"] = (times[-1][1] - times[0][1]) * 1000
+    return timings
+
+
+def evaluate(rigger: InstanceRig, path: Path, reference: Skin, runs: int, output: Path) -> dict:
+    samples = [timed_run(rigger, path, output) for _ in range(runs)]
+    prediction, checks = read_glb(output)
+    scores = compare(reference, prediction)
+    cv2.imwrite(str(output.with_suffix(".jpg")), rigger.body_pix.image)
+    return {
+        "backend": rigger.body_pix.backend.value,
+        "vertices": len(reference.vertices),
+        "exported_vertices": len(prediction.vertices),
+        **checks,
+        **scores,
+        "median_ms": {stage: float(np.median([s[stage] for s in samples])) for stage in samples[0]},
+        "samples_ms": samples,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Rig and score the four Rocketbox characters in A- and T-pose.")
+    parser.add_argument("--runs", type=int, default=3, help="Measured runs per input after warm-up")
+    parser.add_argument("--smooth-weights", action="store_true")
+    parser.add_argument("--backend", choices=["onnx", "coreml"], help="Default matches instance-rig")
+    parser.add_argument("--output", type=Path, default=Path(".benchmark/results"))
+    args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be positive")
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    cases = [case for name in CHARACTERS for case in prepare(Path(".benchmark"), name)]
+    rigger = InstanceRig()
+    rigger.t_pose = False
+    rigger.smooth_weights = args.smooth_weights
+    rigger.export_method = partial(_gltf.export, as_glb=True)
+    if args.backend:
+        rigger.body_pix.backend = BodyPixBackend(args.backend)
+    results = {}
+    report = {
+        "rocketbox_revision": REVISION,
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "runs": args.runs,
+        "smooth_weights": args.smooth_weights,
+        "cases": results,
+    }
+    try:
+        for path, reference in cases:
+            name = f"{path.parent.name}/{path.stem.upper()}"
+            output = args.output / f"{path.parent.name}_{path.stem}.glb"
+            try:
+                if "warmup_ms" not in report:
+                    report["warmup_ms"] = timed_run(rigger, path, output)["total"]
+                    print(f"BodyPix {rigger.body_pix.backend.value}, warm-up {report['warmup_ms']:.0f} ms")
+                    print("Character / pose      Joints mm   Weight L1   Bend mm   Median ms")
+                case = evaluate(rigger, path, reference, args.runs, output)
+                results[name] = case
+                print(
+                    f"{name:22} {case['joint_mm']:8.2f} {case['weight_l1']:11.3f} "
+                    f"{case['bend_mm']:9.2f} {case['median_ms']['total']:11.1f}"
+                )
+            except Exception as error:
+                results[name] = {"error": f"{type(error).__name__}: {error}"}
+                print(name, results[name]["error"])
+    finally:
+        rigger.body_pix.release()
+
+    valid = [case for case in results.values() if "error" not in case]
+    if valid:
+        report["mean"] = {
+            metric: float(np.mean([case[metric] for case in valid]))
+            for metric in ("joint_mm", "limb_joint_mm", "weight_l1", "bend_mm")
+        }
+        totals = [s["total"] for case in valid for s in case["samples_ms"]]
+        report["median_ms"], report["p95_ms"] = np.percentile(totals, [50, 95]).tolist()
+        textured = sum(case["base_color_texture"] for case in valid)
+        print(
+            f"{len(valid)}/{len(cases)} cases, {textured} textured GLBs, "
+            f"median {report['median_ms']:.1f} ms, p95 {report['p95_ms']:.1f} ms"
+        )
+    target = args.output / "report.json"
+    target.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    print(target)
+    if len(valid) != len(cases):
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

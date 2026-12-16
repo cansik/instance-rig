@@ -55,6 +55,10 @@ lint = [
     "ruff>=0.17.7",
 ]
 
+benchmark = [
+    "ufbx==0.0.5",
+]
+
 demo = [
     "gradio~=6.5.0",
     "pytz>=2025.2",

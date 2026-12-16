@@ -1,4 +1,4 @@
-.PHONY: fmt fmt-check lint autoformat test build
+.PHONY: fmt fmt-check lint autoformat test benchmark build
 
 default: build
 
@@ -17,6 +17,9 @@ autoformat:
 
 test:
 	uv run --locked python -m unittest discover -s tests
+
+benchmark:
+	uv run --locked --group benchmark python -m benchmark.compare
 
 # Deployment
 build:
