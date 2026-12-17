@@ -111,16 +111,12 @@ class InstanceRig:
         # predict 3d points
         self.body_pix.reset()
 
-        scene = None
         prediction_file = f"{self._generic_out_path}{_PREDICTION_PKL_PATH}"
         if self.skip_prediction and os.path.exists(prediction_file):
             results, self.body_pix.result, self.body_pix.image = _io.load_object(prediction_file)
+            scene = None
         else:
-            if hasattr(self.muke, "detect_with_scene"):
-                results, scene = self.muke.detect_with_scene(mesh, views=self.render_views, material=material)
-            else:
-                # Muke 0.5.0 builds its own scene without exposing it.
-                results = self.muke.detect(mesh, views=self.render_views, material=material)
+            results, scene = self.muke.detect_with_scene(mesh, views=self.render_views, material=material)
 
             if self.store_predictions:
                 _io.save_object(prediction_file, (results, self.body_pix.result, self.body_pix.image))

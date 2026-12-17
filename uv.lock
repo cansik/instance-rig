@@ -975,7 +975,7 @@ lint = [
 
 [package.metadata]
 requires-dist = [
-    { name = "muke", specifier = "~=0.5.0" },
+    { name = "muke", specifier = "~=0.6.0" },
     { name = "numba" },
     { name = "numpy", specifier = ">=2" },
     { name = "open3d", specifier = ">=0.20.0" },
@@ -1532,7 +1532,7 @@ wheels = [
 
 [[package]]
 name = "muke"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mediapipe" },
@@ -1545,9 +1545,9 @@ dependencies = [
     { name = "scipy" },
     { name = "wgpu" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2f/36/f6e6bb2051e62391c9058f59911b1d7e74cb3d358aeb679340e293f11232/muke-0.5.0.tar.gz", hash = "sha256:b41a4530e2bf051a6c58aaa6208b6d3856472e14624c4020dad692eaa2df5a8c", size = 18547, upload-time = "2026-12-16T20:18:52.265Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/3d/64d3de032334df0ff7aca35d8fdc796b49af258f067639f7141b0b911051/muke-0.6.0.tar.gz", hash = "sha256:49018eebc12d47a854805f836baadd2015e130c141fb4ad131d3b9e66559bdbc", size = 19215, upload-time = "2026-12-17T20:29:23.784Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/8d/2ada987712a8c028577b3f12d86a82f51554d51821931f33480ca9a80bc5/muke-0.5.0-py3-none-any.whl", hash = "sha256:c918686b6494fdcb001adb2ef1e0ec965ffc7bb8f6c3be2b07babd676696e52b", size = 19874, upload-time = "2026-12-16T20:18:51.273Z" },
+    { url = "https://files.pythonhosted.org/packages/71/96/0167d3647f372bd72b1304c3bb3de41918a95f036570125624fdd1f728a7/muke-0.6.0-py3-none-any.whl", hash = "sha256:321fe5e282e57c0d4a4e0777344b694d54039dd9494347c89bdb9c67e8cb505a", size = 20003, upload-time = "2026-12-17T20:29:22.535Z" },
 ]
 
 [[package]]

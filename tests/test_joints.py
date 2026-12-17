@@ -15,20 +15,15 @@ from instancerig.model.Rig import Rig
 
 
 class JointEstimationTest(TestCase):
-    def test_generate_joints_passes_through_scene_when_available(self):
+    def test_generate_joints_reuses_detection_scene(self):
         rigger = InstanceRig()
         mesh = o3d.geometry.TriangleMesh.create_box()
         scene = o3d.t.geometry.RaycastingScene()
         points = [SimpleNamespace(index=i) for i in range(17)]
         rigger._interpolate_joints = Mock()
-        rigger.muke = SimpleNamespace(detect=Mock(return_value=points))
-        rigger.generate_joints(mesh)
-        self.assertIsNone(rigger._interpolate_joints.call_args.args[2])
-
         rigger.muke.detect_with_scene = Mock(return_value=(points, scene))
         rigger.generate_joints(mesh)
         self.assertIs(rigger._interpolate_joints.call_args.args[2], scene)
-        rigger.muke.detect.assert_called_once()
 
     def test_depth_uses_surface_intersections_and_keeps_misses(self):
         mesh = o3d.geometry.TriangleMesh.create_box(width=1, height=2, depth=0.4)
