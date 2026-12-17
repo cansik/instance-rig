@@ -45,7 +45,9 @@ class BodyPixDetectorTest(TestCase):
 
     def test_background_is_not_left_face(self):
         rigger = InstanceRig()
-        rigger._mesh = SimpleNamespace(vertices=np.array([[0, 1, 0], [1, 0, 0]], dtype=float))
+        rigger._mesh = SimpleNamespace(
+            vertices=np.array([[0, 1, 0], [1, 0, 0]], dtype=float), triangles=np.empty((0, 3), dtype=int)
+        )
         rigger.body_pix.image = np.zeros((20, 20, 3), dtype=np.uint8)
         mask = np.zeros((20, 20), dtype=np.uint8)
         mask[:8, :8] = 255
@@ -69,7 +71,9 @@ class BodyPixDetectorTest(TestCase):
 
     def test_interpolated_mask_edge_is_not_a_face(self):
         rigger = InstanceRig()
-        rigger._mesh = SimpleNamespace(vertices=np.array([[0, 1, 0], [1, 0, 0]], dtype=float))
+        rigger._mesh = SimpleNamespace(
+            vertices=np.array([[0, 1, 0], [1, 0, 0]], dtype=float), triangles=np.empty((0, 3), dtype=int)
+        )
         mask = np.zeros((44, 44), dtype=np.uint8)
         mask[:10, :10] = 255
         mask[30:42, 30:42] = 255
@@ -79,12 +83,9 @@ class BodyPixDetectorTest(TestCase):
         rigger.body_pix.result = SimpleNamespace(mask=mask, body_parts_map=parts)
         head = Joint("head", body_parts=[pa.LeftFace])
         head.add_child(Joint("wrist", body_parts=[pa.LeftHand]), Joint("neck", body_parts=[pa.Neck]), Joint("hip"))
-        rigger.smooth_weights_factor = 3
-        for smooth in (False, True):
-            rigger.smooth_weights = smooth
-            ids, weights = rigger.generate_skin(head)
-            np.testing.assert_array_equal(ids[:, 0], [0, 1])
-            np.testing.assert_allclose(weights[:, 0], 1)
+        ids, weights = rigger.generate_skin(head)
+        np.testing.assert_array_equal(ids[:, 0], [0, 1])
+        np.testing.assert_allclose(weights[:, 0], 1)
 
     def test_occluded_vertices_use_connected_neighbors(self):
         rigger = InstanceRig()

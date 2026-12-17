@@ -18,7 +18,7 @@ rigger: Optional[AsyncInstanceRig] = None
 work_dir = tempfile.TemporaryDirectory()
 
 
-def rig_model(input_zip_path: Path, smooth_weights: bool, smooth_weights_factor: int):
+def rig_model(input_zip_path: Path):
     output_zip_path = None
 
     def print_progress(message):
@@ -27,9 +27,7 @@ def rig_model(input_zip_path: Path, smooth_weights: bool, smooth_weights_factor:
     rigger.on_progress = print_progress
 
     try:
-        output_zip_path = base_app.auto_rig(
-            rigger, Path(work_dir.name), Path(input_zip_path.name), smooth_weights, int(smooth_weights_factor)
-        )
+        output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), Path(input_zip_path.name))
     except base_app.NoModelInZipException:
         print(f"No obj file found in f{input_zip_path}!")
     except Exception as ex:
@@ -46,18 +44,10 @@ def main():
     global rigger
     rigger = base_app.open_project_rig()
 
-    # inputs
-    in_obj_zip = gr.File()
-    in_smooth_weights = gr.Checkbox(label="Smooth Weights", value=True)
-    in_smooth_weights_factor = gr.Slider(3, 100, label="Smooth Weights Factor", value=20, step=1)
-
-    # outputs
-    out_model = gr.File()
-
     demo = gr.Interface(
         fn=rig_model,
-        inputs=[in_obj_zip, in_smooth_weights, in_smooth_weights_factor],
-        outputs=out_model,
+        inputs=gr.File(),
+        outputs=gr.File(),
         title="Instance-Rig",
         analytics_enabled=False,
         flagging_mode="never",

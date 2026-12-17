@@ -34,13 +34,7 @@ def open_project_rig() -> AsyncInstanceRig:
     return project_rig
 
 
-def auto_rig(
-    rigger: AsyncInstanceRig,
-    work_dir: Path,
-    input_data_path: Path,
-    smooth_weights: bool = True,
-    smooth_weights_factor: int = 20,
-) -> Path:
+def auto_rig(rigger: AsyncInstanceRig, work_dir: Path, input_data_path: Path) -> Path:
     pbar = tqdm(desc=f"rigging {input_data_path.name}", total=1)
 
     input_is_directory = input_data_path.is_dir()
@@ -78,7 +72,7 @@ def auto_rig(
     output_file_path = Path(output_path, f"{os.path.splitext(input_obj_path.name)[0]}.glb")
 
     # run project rig
-    rigger.auto_rig(str(input_obj_path), str(output_file_path), smooth_weights, smooth_weights_factor)
+    rigger.auto_rig(str(input_obj_path), str(output_file_path))
 
     # zip output dir
     output_zip_path = work_dir.joinpath(f"{input_data_path.stem}.zip")

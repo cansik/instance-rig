@@ -51,7 +51,6 @@ def evaluate(rigger: InstanceRig, path: Path, reference: Skin, runs: int, output
 def main():
     parser = argparse.ArgumentParser(description="Rig and score the four Rocketbox characters in A- and T-pose.")
     parser.add_argument("--runs", type=int, default=3, help="Measured runs per input after warm-up")
-    parser.add_argument("--smooth-weights", action="store_true")
     parser.add_argument("--backend", choices=["onnx", "coreml"], help="Default matches instance-rig")
     parser.add_argument("--output", type=Path, default=Path(".benchmark/results"))
     args = parser.parse_args()
@@ -62,7 +61,6 @@ def main():
     cases = [case for name in CHARACTERS for case in prepare(Path(".benchmark"), name)]
     rigger = InstanceRig()
     rigger.t_pose = False
-    rigger.smooth_weights = args.smooth_weights
     rigger.export_method = partial(_gltf.export, as_glb=True)
     if args.backend:
         rigger.body_pix.backend = BodyPixBackend(args.backend)
@@ -72,7 +70,6 @@ def main():
         "platform": platform.platform(),
         "python": platform.python_version(),
         "runs": args.runs,
-        "smooth_weights": args.smooth_weights,
         "cases": results,
     }
     try:

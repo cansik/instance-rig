@@ -35,8 +35,8 @@ The mesh vertices are bound to the skeleton using a "weight painting" process de
 *   **Part Segmentation**: BodyPix generates a 2D map identifying body parts (e.g., torso, left arm).
 *   **Refinement**: The system programmatically subdivides broad regions (like the torso) to align with the more detailed spinal joints of the generated skeleton.
 *   **Influence Mapping** uses the same front-view projection as the renderer to sample a body part for each vertex.
-*   **Weight Smoothing** optionally blurs joint influence maps to soften transitions.
 *   **Binding** checks weights against bone positions and uses connected mesh neighbors to repair implausible assignments.
+*   **Weight Blending** smooths compatible influences along mesh edges and uses distances to the adjacent bones to shape limb transitions. Each vertex retains up to four normalized weights.
 
 ## Installation
 
@@ -57,18 +57,16 @@ instance-rig input_mesh.obj
 ### Options
 
 *   `--output <file>`: Specify the output file path. Supported formats are `.glb`, `.gltf`, and `.dae` (experimental, mesh-only).
-*   `--smooth-weights`: Enable additional smoothing for skin weights.
-*   `--smooth-weights-factor <int>`: Set the filter size for weight smoothing (default: 20).
 *   `--t-pose`: Applies correction to the mesh to be in T-Pose.
 *   `--debug`: Display debug frames and additional information during processing.
 *   `--skip-prediction`: Attempt to use cached prediction results if available.
 
 ### Example
 
-Rig a mesh and save it as a GLTF file with custom weight smoothing:
+Rig a mesh and save it as a glTF file.
 
 ```bash
-instance-rig character.obj --output character.gltf --smooth-weights --smooth-weights-factor 30
+instance-rig character.obj --output character.gltf
 ```
 
 ### Gradio
@@ -94,8 +92,6 @@ You can override this location by setting the `INSTANCERIG_CACHE_DIR` environmen
 `make benchmark` downloads four [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) characters and rigs each in its original A-pose and a generated T-pose. The inputs contain only textured geometry. Reports, renders and exported GLBs go to `.benchmark/results/`.
 
 The benchmark measures joint error, per-vertex weight L1 distance and vertex displacement after 60° elbow and knee bends. `bend_mm` uses reference axes and `local_bend_mm` uses the exported rig's local axes. Reports include all 22 joints and separate `shared_*` scores for comparison with the original 18 joints. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
-
-To compare smoothing, run `uv run --group benchmark python -m benchmark.compare --smooth-weights --output .benchmark/smoothed`.
 
 ## Limitations
 

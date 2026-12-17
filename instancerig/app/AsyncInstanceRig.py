@@ -18,8 +18,6 @@ from instancerig.model.Rig import Rig
 class RigTask:
     input_mesh: Union[str, geometry.TriangleMesh]
     output_path: str
-    smooth_weights: bool = True
-    smooth_weights_factor: int = 20
     rig: Optional[Rig] = None
 
 
@@ -76,11 +74,6 @@ class AsyncInstanceRig:
                 continue
 
             try:
-                # setting options
-                self.rigger.smooth_weights = task.smooth_weights
-                self.rigger.smooth_weights_factor = task.smooth_weights_factor
-
-                # rigging
                 if isinstance(task.input_mesh, geometry.TriangleMesh):
                     rig = self.rigger.auto_rig_model(task.input_mesh)
                     self.rigger.export_method(task.output_path, task.input_mesh, rig)
@@ -95,14 +88,8 @@ class AsyncInstanceRig:
             task.rig = rig
             self.output_queue.put(rig)
 
-    def auto_rig(
-        self,
-        input_mesh: Union[str, geometry.TriangleMesh],
-        output_path: str,
-        smooth_weights: bool = True,
-        smooth_weights_factor: int = 20,
-    ) -> Rig:
-        task = RigTask(input_mesh, output_path, smooth_weights, smooth_weights_factor)
+    def auto_rig(self, input_mesh: Union[str, geometry.TriangleMesh], output_path: str) -> Rig:
+        task = RigTask(input_mesh, output_path)
         self.input_queue.put(task)
         rig = self.output_queue.get()
 

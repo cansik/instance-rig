@@ -30,9 +30,6 @@ def parse_arguments():
         "--output", type=str, help="Result file. Supported formats: .glb, .gltf, .dae (experimental, mesh-only)."
     )
 
-    a.add_argument("--smooth-weights", action="store_true", help="Smooth weight painting weights.")
-    a.add_argument("--smooth-weights-factor", type=int, default=20, help="Weight painting filter size.")
-
     a.add_argument("--t-pose", action="store_true", help="Perform T-Pose correction.")
     a.add_argument("--debug", action="store_true", help="Shows debug frames and information (default: False)")
     a.add_argument(

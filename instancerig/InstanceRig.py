@@ -16,7 +16,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
-from instancerig import _joints, _vision, _io, _gltf, _preview
+from instancerig import _joints, _skinning, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa, PART_ID_TO_NAME
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
@@ -42,8 +42,6 @@ class InstanceRig:
 
         self.store_predictions: bool = False
         self.skip_prediction: bool = False
-        self.smooth_weights: bool = False
-        self.smooth_weights_factor: int = 20
         self.t_pose: bool = True
         self.debug: bool = False
 
@@ -55,8 +53,6 @@ class InstanceRig:
         self.debug = args.debug
         self.skip_prediction = args.skip_prediction
         self.export_method = args.export_method
-        self.smooth_weights = args.smooth_weights
-        self.smooth_weights_factor = args.smooth_weights_factor
         self.t_pose = args.t_pose
 
     def _update_progress(self, step_name: str):
@@ -296,19 +292,16 @@ class InstanceRig:
         for i, joint in enumerate(joints):
             if joint.body_parts:
                 part_to_joint[list(joint.body_parts)] = i
-        joint_map = part_to_joint[body_part_map]
-        if self.smooth_weights:
-            kernel = (self.smooth_weights_factor, self.smooth_weights_factor)
-            joint_maps = np.stack([cv2.blur((joint_map == i).astype(np.float32), kernel) for i in range(len(joints))])
-            joint_ids, weights = self._create_skin_weights(joint_maps, pixels)
-        else:
-            joint_ids = np.zeros((len(vertices), 4), dtype=np.uint8)
-            weights = np.zeros((len(vertices), 4))
-            joint_ids[:, 0] = joint_map[pixels[:, 1], pixels[:, 0]]
-            weights[:, 0] = 1.0
+        joint_ids = np.zeros((len(vertices), 4), dtype=np.uint8)
+        weights = np.zeros((len(vertices), 4))
+        joint_ids[:, 0] = part_to_joint[body_part_map[pixels[:, 1], pixels[:, 0]]]
+        weights[:, 0] = 1.0
 
         self._repair_distant_weights(joints, vertices, joint_ids, weights)
         self._split_shoulder_and_toe_weights(joints, vertices, joint_ids, weights)
+        joint_ids, weights = _skinning.refine_weights(
+            joints, vertices, np.asarray(self._mesh.triangles), joint_ids, weights
+        )
 
         if self.debug:
             colors = self._create_weight_colors(
@@ -466,33 +459,6 @@ class InstanceRig:
 
         # draw masked rectangle onto body_part_map
         body_part_map[new_part_map > 0] = new_map_id
-
-    @staticmethod
-    @jit(nopython=True)
-    def _create_skin_weights(joint_maps: np.ndarray, pixels: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        joints_per_vertex = 4
-        vertex_count = len(pixels)
-
-        joint_ids = np.zeros(shape=(vertex_count, joints_per_vertex), dtype=np.uint8)
-        weights = np.zeros(shape=(vertex_count, joints_per_vertex), dtype=np.float64)
-
-        for i in prange(vertex_count):
-            x, y = pixels[i]
-
-            weights_per_joints = [(jm[y, x], mid) for mid, jm in enumerate(joint_maps)]
-            top_weights_and_ids = sorted(weights_per_joints, reverse=True)[:joints_per_vertex]
-
-            top_weights = np.array([w[0] for w in top_weights_and_ids], dtype=np.float64)
-            top_ids = np.array([w[1] for w in top_weights_and_ids], dtype=np.uint8)
-
-            # normalize weights
-            top_weights = top_weights / top_weights.sum()
-
-            for j, joint_index in enumerate(top_ids):
-                joint_ids[i, j] = joint_index if top_weights[j] > 0.0 else 0
-                weights[i, j] = top_weights[j]
-
-        return joint_ids, weights
 
     @staticmethod
     @jit(nopython=True)
