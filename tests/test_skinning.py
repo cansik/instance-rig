@@ -37,6 +37,12 @@ class SkinningTest(TestCase):
             self.assertEqual(weights[2, 1], 1)
             self.assertEqual(weights[:3, 3].sum(), 0)
 
+    def test_weld_keeps_first_vertex_per_position_and_label(self):
+        vertices = np.array([[1, 0, 0], [0, 1, 0], [1, 0, 0], [1, -0.0, 0], [0, 1, 1]])
+        first, index = _skinning._weld_indices(vertices, np.array([2, 1, 1, 2, 1]))
+        np.testing.assert_array_equal(first, [1, 4, 2, 0])
+        np.testing.assert_array_equal(index, [3, 0, 2, 3, 1])
+
     def test_smoothing_respects_seams_islands_and_anatomy(self):
         hips = Joint("Hips")
         hips.add_child(Joint("LeftUpLeg"), Joint("RightUpLeg"), Joint("Spine"))
@@ -71,6 +77,18 @@ class SkinningTest(TestCase):
             for part, y in (("UpLeg", 2), ("Leg", 1), ("Foot", 0), ("ToeBase", 0)):
                 joints.append(Joint(side + part, np.array([x, y, 0])))
         return joints
+
+    def test_leg_blending_preserves_interleaved_hip_weights(self):
+        vertices = np.array([[1, 0.5, 0], [0, 2, 0], [0, 0.5, 0], [-1, 0.5, 0], [0, 0.5, 0.1]])
+        triangles = np.array([[0, 1, 2], [1, 3, 4]])
+        weights = np.zeros((5, 9))
+        weights[0, 2] = weights[1, 0] = weights[3, 6] = 1
+        weights[2, [0, 6]] = [0.2, 0.8]
+        weights[4, [0, 2]] = [0.3, 0.7]
+        _skinning._blend_legs(self.leg_joints(), vertices, triangles, weights)
+        np.testing.assert_allclose(weights[:, 0], [0, 1, 0.2, 0, 0.3])
+        np.testing.assert_allclose(weights[:, 2], [1, 0, 0.8, 0, 0])
+        np.testing.assert_allclose(weights[:, 6], [0, 0, 0, 1, 0.7])
 
     def test_stray_shin_label_on_separate_trouser_leg(self):
         # Two close surfaces with no connecting edges. Only the first leg has a bad label.

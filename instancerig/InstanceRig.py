@@ -111,11 +111,16 @@ class InstanceRig:
         # predict 3d points
         self.body_pix.reset()
 
+        scene = None
         prediction_file = f"{self._generic_out_path}{_PREDICTION_PKL_PATH}"
         if self.skip_prediction and os.path.exists(prediction_file):
             results, self.body_pix.result, self.body_pix.image = _io.load_object(prediction_file)
         else:
-            results = self.muke.detect(mesh, views=self.render_views, material=material)
+            if hasattr(self.muke, "detect_with_scene"):
+                results, scene = self.muke.detect_with_scene(mesh, views=self.render_views, material=material)
+            else:
+                # Muke 0.5.0 builds its own scene without exposing it.
+                results = self.muke.detect(mesh, views=self.render_views, material=material)
 
             if self.store_predictions:
                 _io.save_object(prediction_file, (results, self.body_pix.result, self.body_pix.image))
@@ -134,14 +139,19 @@ class InstanceRig:
             _preview.preview_3d_keypoints(self._mesh, results)
 
         # calculate full skeleton rig
-        root_joint = self._interpolate_joints(mesh, keypoints)
+        root_joint = self._interpolate_joints(mesh, keypoints, scene)
 
         if self.debug:
             _preview.render_joints(self._mesh, root_joint)
 
         return root_joint
 
-    def _interpolate_joints(self, mesh: geometry.TriangleMesh, keypoints: Dict[int, KeyPoint3]) -> Joint:
+    def _interpolate_joints(
+        self,
+        mesh: geometry.TriangleMesh,
+        keypoints: Dict[int, KeyPoint3],
+        scene: o3d.t.geometry.RaycastingScene | None = None,
+    ) -> Joint:
         points = _joints.refine_landmarks(np.asarray(mesh.vertices), keypoints, self.body_pix.result)
         hip_center = (points[pm.LeftHip] + points[pm.RightHip]) / 2
         shoulder_center = (points[pm.LeftShoulder] + points[pm.RightShoulder]) / 2
@@ -209,7 +219,7 @@ class InstanceRig:
         right_hip.add_child(right_knee)
         right_knee.add_child(right_ankle)
 
-        _joints.center_depths(mesh, list(hip))
+        _joints.center_depths(mesh, list(hip), scene)
 
         # A front ray would put the toes halfway between the heel and the tip.
         vertices = np.asarray(mesh.vertices)

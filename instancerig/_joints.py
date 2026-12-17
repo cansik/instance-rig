@@ -107,7 +107,9 @@ def toe_base(vertices: np.ndarray, ankle: np.ndarray, other_ankle: np.ndarray) -
     return toe
 
 
-def center_depths(mesh: o3d.geometry.TriangleMesh, joints: list[Joint]):
+def center_depths(
+    mesh: o3d.geometry.TriangleMesh, joints: list[Joint], scene: o3d.t.geometry.RaycastingScene | None = None
+):
     # Cast a small cross of rays from both sides. Actual surface hits are less
     # sensitive to triangle size than front vertices and back triangle centers.
     low, high = mesh.get_min_bound(), mesh.get_max_bound()
@@ -121,12 +123,13 @@ def center_depths(mesh: o3d.geometry.TriangleMesh, joints: list[Joint]):
     rays[0, :, :, 5] = 1
     rays[1, :, :, 5] = -1
 
-    scene = o3d.t.geometry.RaycastingScene()
-    # Ray casting only needs positions and indices. Skip normals, colors and UVs.
-    scene.add_triangles(
-        o3d.core.Tensor.from_numpy(np.asarray(mesh.vertices, dtype=np.float32)),
-        o3d.core.Tensor.from_numpy(np.asarray(mesh.triangles, dtype=np.uint32)),
-    )
+    if scene is None:
+        scene = o3d.t.geometry.RaycastingScene()
+        # Ray casting only needs positions and indices. Skip normals, colors and UVs.
+        scene.add_triangles(
+            o3d.core.Tensor.from_numpy(np.asarray(mesh.vertices, dtype=np.float32)),
+            o3d.core.Tensor.from_numpy(np.asarray(mesh.triangles, dtype=np.uint32)),
+        )
     hits = scene.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy()
     back, front = rays[..., 2] + hits * rays[..., 5]
     # Keep the initial estimate for holes, open surfaces or grazing rays.

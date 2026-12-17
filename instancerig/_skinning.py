@@ -5,6 +5,12 @@ from scipy.sparse.csgraph import connected_components
 from instancerig.model.Joint import Joint
 
 
+def _edge_lengths(vertices: np.ndarray, a: np.ndarray, b: np.ndarray):
+    # Work one coordinate at a time instead of gathering two arrays of 3D positions.
+    x, y, z = vertices.T
+    return np.sqrt((x[a] - x[b]) ** 2 + (y[a] - y[b]) ** 2 + (z[a] - z[b]) ** 2)
+
+
 def _distance_squared(points: np.ndarray, end: np.ndarray) -> np.ndarray:
     # Points and segment endpoint are relative to the shared joint.
     t = np.clip((points @ end) / (end @ end), 0, 1)
@@ -153,6 +159,20 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
         return
     left, right = ([indices[side + part] for part in parts] for side in ("Left", "Right"))
 
+    # Only vertices with leg influences participate in the graph. Keep the
+    # original row order so weights can be written back to the full mesh.
+    total = weights[:, left] + weights[:, right]
+    leg = total.sum(axis=1)
+    rows = np.flatnonzero(leg > 0)
+    if not len(rows):
+        return
+    local = np.full(len(vertices), -1, dtype=np.int32)
+    local[rows] = np.arange(len(rows))
+    triangles = local[triangles]
+    vertices = vertices[rows]
+    total = total[rows]
+    share = weights[np.ix_(rows, left)].sum(axis=1) / leg[rows]
+
     # Track the center of each leg at the vertex height. A tilted pelvis
     # shouldn't move the dividing line sideways at the feet.
     def center(chain):
@@ -164,12 +184,9 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
     if not width.any():
         return
     position = np.divide(vertices[:, 0] - origin, width, out=np.full(len(vertices), 0.5), where=width != 0)
-    total = weights[:, left] + weights[:, right]
-    leg = total.sum(axis=1)
-    share = np.divide(weights[:, left].sum(axis=1), leg, out=np.zeros_like(leg), where=leg > 0)
     a = triangles.ravel()
     b = np.roll(triangles, 1, axis=1).ravel()
-    valid = (leg[a] > 0) & (leg[b] > 0) & (a != b)
+    valid = (a >= 0) & (b >= 0) & (a != b)
     a, b = a[valid], b[valid]
     if not len(a):
         return
@@ -182,7 +199,7 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
     # Cut progressively lower if a skirt or the crotch still connects the thighs.
     for level in (0.8, 0.5, 0.2, 0.0):
         lower = vertices[:, 1] < knees + level * (hips - knees)
-        if not np.any(lower & ~fixed & (leg > 0)):
+        if not np.any(lower & ~fixed):
             break
         cut = lower[a] & lower[b]
         graph = csr_matrix((np.ones(cut.sum()), (a[cut], b[cut])), shape=shape)
@@ -208,7 +225,7 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
     if axis.any():
         share[shared] = np.clip((vertices[shared] - hip) @ axis / (axis @ axis), 0, 1)
 
-    lengths = np.linalg.norm(vertices[a] - vertices[b], axis=1)
+    lengths = _edge_lengths(vertices, a, b)
     graph = csr_matrix((1 / np.maximum(lengths, 1e-10), (a, b)), shape=shape)
     graph = graph + graph.T
     degree = np.asarray(graph.sum(axis=1)).ravel()
@@ -217,8 +234,9 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
         share[blend] = 0.5 * (share[blend] + (graph @ share)[blend] / degree[blend])
     # Ease into the nearer leg so the outer hem follows the knee through a stride.
     share = share**2 / (share**2 + (1 - share) ** 2)
-    weights[:, left] = total * share[:, None]
-    weights[:, right] = total - weights[:, left]
+    left_weights = total * share[:, None]
+    weights[np.ix_(rows, left)] = left_weights
+    weights[np.ix_(rows, right)] = total - left_weights
 
 
 def _smooth(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray, weights: np.ndarray, height: float):
@@ -243,18 +261,34 @@ def _smooth(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray, we
     b = np.roll(triangles, 1, axis=1).ravel()
     valid = allowed[seed[a], seed[b]]
     a, b = a[valid], b[valid]
-    length = np.linalg.norm(vertices[a] - vertices[b], axis=1)
+    length = _edge_lengths(vertices, a, b)
     edge = 1 / (1 + (length / (0.02 * height)) ** 2)
     graph = csr_matrix((edge, (a, b)), shape=(len(vertices), len(vertices)))
     graph = graph + graph.T
     degree = np.asarray(graph.sum(axis=1))
-    graph = graph.multiply(1 / np.maximum(degree, 1)).tocsr()
+    # Scale the existing CSR rows without constructing a second sparse graph.
+    graph.data *= np.repeat(1 / np.maximum(degree.ravel(), 1), np.diff(graph.indptr))
     # Keep isolated vertices unchanged and attenuate unusually long edges.
     strength = np.minimum(degree, 1)
     for _ in range(2):
         weights += 0.5 * (graph @ weights - strength * weights)
         weights *= mask
         weights /= weights.sum(axis=1, keepdims=True)
+
+
+def _weld_indices(vertices: np.ndarray, labels: np.ndarray):
+    # A stable column sort keeps the first vertex at each exact position and
+    # body-part label without building a structured array for np.unique.
+    x, y, z = vertices.T
+    order = np.lexsort((labels, z, y, x))
+    unique = np.zeros(len(vertices), dtype=bool)
+    unique[0] = True
+    for column in (x, y, z, labels):
+        values = column[order]
+        unique[1:] |= values[1:] != values[:-1]
+    index = np.empty_like(order)
+    index[order] = np.cumsum(unique) - 1
+    return order[unique], index
 
 
 def refine_weights(
@@ -266,8 +300,7 @@ def refine_weights(
 
     # Weld exact UV seam duplicates for the solve only. Keep different body
     # parts separate even if two pieces meet at the same position.
-    _, first, index = np.unique(np.column_stack((vertices, ids[:, 0])), axis=0, return_index=True, return_inverse=True)
-    index = index.ravel()
+    first, index = _weld_indices(vertices, ids[:, 0])
     vertices = vertices[first]
     dense = np.zeros((len(vertices), len(joints)))
     np.add.at(dense, (np.arange(len(first))[:, None], ids[first]), weights[first])
