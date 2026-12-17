@@ -30,7 +30,9 @@ def parse_arguments():
         "--output", type=str, help="Result file. Supported formats: .glb, .gltf, .dae (experimental, mesh-only)."
     )
 
-    a.add_argument("--t-pose", action="store_true", help="Perform T-Pose correction.")
+    a.add_argument(
+        "--t-pose", action="store_true", help="Rebind the mesh in a T-pose with level arms and straight legs."
+    )
     a.add_argument("--debug", action="store_true", help="Shows debug frames and information (default: False)")
     a.add_argument(
         "--skip-prediction",

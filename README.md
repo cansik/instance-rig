@@ -57,7 +57,7 @@ instance-rig input_mesh.obj
 ### Options
 
 *   `--output <file>`: Specify the output file path. Supported formats are `.glb`, `.gltf`, and `.dae` (experimental, mesh-only).
-*   `--t-pose`: Applies correction to the mesh to be in T-Pose.
+*   `--t-pose`: Rebind the mesh with level arms and straight legs, preserving bone lengths and foot orientation.
 *   `--debug`: Display debug frames and additional information during processing.
 *   `--skip-prediction`: Attempt to use cached prediction results if available.
 
@@ -92,6 +92,8 @@ You can override this location by setting the `INSTANCERIG_CACHE_DIR` environmen
 `make benchmark` downloads four [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) characters and rigs each in its original A-pose and a generated T-pose. The inputs contain only textured geometry. Reports, renders and exported GLBs go to `.benchmark/results/`.
 
 The benchmark measures joint error, per-vertex weight L1 distance and vertex displacement after 60° elbow and knee bends. `bend_mm` uses reference axes and `local_bend_mm` uses the exported rig's local axes. Reports include all 22 joints and separate `shared_*` scores for comparison with the original 18 joints. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
+
+Run `uv run --group benchmark python -m benchmark.compare --t-pose` to measure corrected exports against the reference T-pose. Results in `.benchmark/t-pose/` include surface error in millimeters and limb angles in degrees.
 
 ## Limitations
 

@@ -23,19 +23,29 @@ class Skin:
     local_bend_vertices: np.ndarray | None = None
 
 
-def t_pose(skin: Skin) -> Skin:
-    """Straighten both arms with the reference skin, preserving the shoulder pivots."""
+def t_pose(skin: Skin, *, straighten_legs: bool = False) -> Skin:
+    """Keep the original stance for generated inputs. Use vertical legs for the correction target."""
     vertices = skin.vertices.copy()
     joints = skin.joints.copy()
+
+    def align(start, end, direction, weight):
+        bone = skin.joints[end] - skin.joints[start]
+        rotation, _ = Rotation.align_vectors(direction, bone)
+        joints[end] = joints[start] + rotation.apply(bone)
+        transformed = joints[start] + rotation.apply(skin.vertices - skin.joints[start])
+        vertices[:] += weight[:, None] * (transformed - skin.vertices)
+
     for side, sign in (("Left", 1), ("Right", -1)):
         shoulder, elbow, wrist = [side + joint for joint in ("Arm", "ForeArm", "Hand")]
-        for start, end, influences in ((shoulder, elbow, [shoulder]), (elbow, wrist, [elbow, wrist])):
-            bone = skin.joints[end] - skin.joints[start]
-            rotation, _ = Rotation.align_vectors([sign, 0, 0], bone)
-            joints[end] = joints[start] + rotation.apply(bone)
-            transformed = joints[start] + rotation.apply(skin.vertices - skin.joints[start])
-            weight = sum(skin.weights[name] for name in influences)
-            vertices += weight[:, None] * (transformed - skin.vertices)
+        align(shoulder, elbow, [sign, 0, 0], skin.weights[shoulder])
+        align(elbow, wrist, [sign, 0, 0], skin.weights[elbow] + skin.weights[wrist])
+        if straighten_legs:
+            hip, knee, ankle, toe = [side + joint for joint in ("UpLeg", "Leg", "Foot", "ToeBase")]
+            align(hip, knee, [0, -1, 0], skin.weights[hip])
+            align(knee, ankle, [0, -1, 0], skin.weights[knee])
+            shift = joints[ankle] - skin.joints[ankle]
+            joints[toe] = skin.joints[toe] + shift
+            vertices += (skin.weights[ankle] + skin.weights[toe])[:, None] * shift
     return Skin(vertices, joints, skin.weights)
 
 
@@ -57,12 +67,17 @@ def bend(skin: Skin, reference: Skin) -> np.ndarray:
     return vertices
 
 
-def compare(reference: Skin, prediction: Skin) -> dict:
+def compare(reference: Skin, prediction: Skin, *, input_vertices: np.ndarray | None = None) -> dict:
     # OBJ import can reorder vertices and split them at UV seams.
-    distance, index = cKDTree(prediction.vertices).query(reference.vertices)
-    reverse, _ = cKDTree(reference.vertices).query(prediction.vertices)
-    if max(distance.max(), reverse.max()) > 1e-5:
+    # Match before correction, since the posed vertices have moved.
+    source = prediction.vertices if input_vertices is None else input_vertices
+    distance, index = cKDTree(source).query(reference.vertices)
+    reverse, _ = cKDTree(reference.vertices).query(source)
+    if source.shape != prediction.vertices.shape or max(distance.max(), reverse.max()) > 1e-5:
         raise ValueError("The exported vertices do not match the input geometry")
+
+    if input_vertices is not None:
+        reference = t_pose(reference, straighten_legs=True)
 
     errors = {name: float(np.linalg.norm(prediction.joints[name] - p) * 1000) for name, p in reference.joints.items()}
     # Count each original vertex once, even if the exporter duplicated it at a seam.
@@ -94,6 +109,20 @@ def compare(reference: Skin, prediction: Skin) -> dict:
         "bend_mm": float(bend_error.mean()),
         "bend_p95_mm": float(np.percentile(bend_error, 95)),
     }
+    if input_vertices is not None:
+        error = np.linalg.norm(reference.vertices - prediction.vertices[index], axis=1) * 1000
+        scores["pose_mm"] = float(error.mean())
+        scores["pose_p95_mm"] = float(np.percentile(error, 95))
+        for limb, chain in (("arm", ("Arm", "ForeArm", "Hand")), ("leg", ("UpLeg", "Leg", "Foot"))):
+            angles = []
+            for side in ("Left", "Right"):
+                for start, end in zip(chain, chain[1:]):
+                    desired = reference.joints[side + end] - reference.joints[side + start]
+                    actual = prediction.joints[side + end] - prediction.joints[side + start]
+                    if np.linalg.norm(actual) < 1e-10:
+                        raise ValueError(f"Zero-length bone at {side + start}")
+                    angles.append(np.degrees(np.arctan2(np.linalg.norm(np.cross(desired, actual)), desired @ actual)))
+            scores[limb + "_angle_deg"] = float(np.mean(angles))
     if prediction.local_bend_vertices is not None:
         error = np.linalg.norm(target - prediction.local_bend_vertices[index], axis=1) * 1000
         scores["local_bend_mm"] = float(error.mean())

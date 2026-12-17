@@ -7,7 +7,9 @@ import open3d as o3d
 from instancerig import _joints
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa
 from instancerig.InstanceRig import InstanceRig
+from instancerig._pose_correction import TPoseConverter
 from instancerig.model.Joint import Joint
+from instancerig.model.Rig import Rig
 
 
 class JointEstimationTest(TestCase):
@@ -123,6 +125,47 @@ class JointEstimationTest(TestCase):
         _joints.orient(root)
         for joint in root:
             np.testing.assert_allclose(joint.world_transform[:3, :3], yaw @ old[joint.name], atol=1e-9)
+
+    def test_t_pose_straightens_limbs_and_rebinds_mesh(self):
+        root, _ = self._make_skeleton()
+        joints = {j.name: j for j in root}
+        joints["LeftArm"].world_position += [0, 0.02, 0.01]
+        for side, sign in (("Left", 1), ("Right", -1)):
+            joints[side + "ForeArm"].world_position += [0, -0.15, -0.04]
+            joints[side + "Hand"].world_position += [0, -0.28, 0.12]
+            joints[side + "Leg"].world_position += [0.04 * sign, 0, 0.06]
+            joints[side + "Foot"].world_position += [0.08 * sign, 0, -0.05]
+        original = {name: j.world_position.copy() for name, j in joints.items()}
+        # One vertex at each pivot and one shared between the torso and wrist.
+        vertices = np.vstack([*original.values(), original["LeftHand"]])
+        mesh = o3d.geometry.TriangleMesh()
+        mesh.vertices = o3d.utility.Vector3dVector(vertices)
+        ids = np.zeros((len(vertices), 4), dtype=np.uint8)
+        ids[:-1, 0] = np.arange(len(joints))
+        ids[-1, 1] = list(joints).index("LeftHand")
+        weights = np.tile([1.0, 0, 0, 0], (len(vertices), 1))
+        weights[-1] = [0.25, 0.75, 0, 0]
+        converter = TPoseConverter(Rig(root, ids, weights), mesh)
+        converter.convert_to_t_pose()
+
+        positions = {name: j.world_position for name, j in joints.items()}
+        np.testing.assert_allclose(positions["LeftHand"][1:], positions["RightHand"][1:], atol=1e-10)
+        for side, sign in (("Left", 1), ("Right", -1)):
+            for bone in ("Arm", "ForeArm", "UpLeg", "Leg"):
+                direction = [sign, 0, 0] if bone.endswith("Arm") else [0, -1, 0]
+                np.testing.assert_allclose(joints[side + bone].world_transform[:3, 1], direction, atol=1e-10)
+            offset = positions[side + "ToeBase"] - positions[side + "Foot"]
+            np.testing.assert_allclose(offset, original[side + "ToeBase"] - original[side + "Foot"], atol=1e-10)
+        for j in root:
+            if j.parent:
+                length = np.linalg.norm(original[j.name] - original[j.parent.name])
+                self.assertAlmostEqual(np.linalg.norm(j.relative_position), length)
+
+        blended = 0.25 * original["LeftHand"] + 0.75 * positions["LeftHand"]
+        expected = np.vstack([*positions.values(), blended])
+        np.testing.assert_allclose(np.asarray(mesh.vertices), expected, atol=1e-10)
+        converter.convert_to_t_pose()
+        np.testing.assert_allclose(np.asarray(mesh.vertices), expected, atol=1e-10)
 
     def test_toe_follows_foot_geometry_and_scale(self):
         ankle = np.array([0.05, 0.11, 0])

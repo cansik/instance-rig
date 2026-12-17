@@ -8,6 +8,7 @@ from time import perf_counter
 
 import cv2
 import numpy as np
+import open3d as o3d
 from visiongraph_bodypix import BodyPixBackend
 
 from benchmark.metrics import Skin, compare, read_glb
@@ -35,7 +36,12 @@ def timed_run(rigger: InstanceRig, path: Path, output: Path) -> dict:
 def evaluate(rigger: InstanceRig, path: Path, reference: Skin, runs: int, output: Path) -> dict:
     samples = [timed_run(rigger, path, output) for _ in range(runs)]
     prediction, checks = read_glb(output)
-    scores = compare(reference, prediction)
+    source = None
+    if rigger.t_pose:
+        # Recover the import order outside the timed pipeline.
+        model = o3d.io.read_triangle_model(str(path))
+        source = np.asarray(model.meshes[0].mesh.vertices)
+    scores = compare(reference, prediction, input_vertices=source)
     cv2.imwrite(str(output.with_suffix(".jpg")), rigger.body_pix.image)
     return {
         "backend": rigger.body_pix.backend.value,
@@ -52,15 +58,18 @@ def main():
     parser = argparse.ArgumentParser(description="Rig and score the four Rocketbox characters in A- and T-pose.")
     parser.add_argument("--runs", type=int, default=3, help="Measured runs per input after warm-up")
     parser.add_argument("--backend", choices=["onnx", "coreml"], help="Default matches instance-rig")
-    parser.add_argument("--output", type=Path, default=Path(".benchmark/results"))
+    parser.add_argument("--t-pose", action="store_true", help="Score corrected exports against a canonical T-pose")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
 
+    if args.output is None:
+        args.output = Path(".benchmark/t-pose" if args.t_pose else ".benchmark/results")
     args.output.mkdir(parents=True, exist_ok=True)
     cases = [case for name in CHARACTERS for case in prepare(Path(".benchmark"), name)]
     rigger = InstanceRig()
-    rigger.t_pose = False
+    rigger.t_pose = args.t_pose
     rigger.export_method = partial(_gltf.export, as_glb=True)
     if args.backend:
         rigger.body_pix.backend = BodyPixBackend(args.backend)
@@ -70,6 +79,7 @@ def main():
         "platform": platform.platform(),
         "python": platform.python_version(),
         "runs": args.runs,
+        "t_pose": args.t_pose,
         "cases": results,
     }
     try:
@@ -80,13 +90,17 @@ def main():
                 if "warmup_ms" not in report:
                     report["warmup_ms"] = timed_run(rigger, path, output)["total"]
                     print(f"BodyPix {rigger.body_pix.backend.value}, warm-up {report['warmup_ms']:.0f} ms")
-                    print("Character / pose      Joints mm   Weight L1   Bend mm   Local mm   Median ms")
+                    header = "Character / pose      Joints mm   Weight L1   Bend mm   Local mm   Median ms"
+                    print(header + ("   Pose mm   Arm deg   Leg deg" if args.t_pose else ""))
                 case = evaluate(rigger, path, reference, args.runs, output)
                 results[name] = case
-                print(
+                row = (
                     f"{name:22} {case['joint_mm']:8.2f} {case['weight_l1']:11.3f} "
                     f"{case['bend_mm']:9.2f} {case['local_bend_mm']:10.2f} {case['median_ms']['total']:11.1f}"
                 )
+                if args.t_pose:
+                    row += f" {case['pose_mm']:9.2f} {case['arm_angle_deg']:9.2f} {case['leg_angle_deg']:9.2f}"
+                print(row)
             except Exception as error:
                 results[name] = {"error": f"{type(error).__name__}: {error}"}
                 print(name, results[name]["error"])
@@ -109,6 +123,9 @@ def main():
                 "shared_weight_l1",
             )
         }
+        if args.t_pose:
+            for metric in ("pose_mm", "arm_angle_deg", "leg_angle_deg"):
+                report["mean"][metric] = float(np.mean([case[metric] for case in valid]))
         totals = [s["total"] for case in valid for s in case["samples_ms"]]
         report["median_ms"], report["p95_ms"] = np.percentile(totals, [50, 95]).tolist()
         textured = sum(case["base_color_texture"] for case in valid)

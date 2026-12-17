@@ -45,6 +45,29 @@ class BenchmarkTest(TestCase):
         with self.assertRaisesRegex(ValueError, "geometry"):
             compare(self.skin, predicted)
 
+    def test_corrected_vertices_are_matched_before_posing(self):
+        for side, sign in (("Left", 1), ("Right", -1)):
+            for name, point in (("UpLeg", [0.05 * sign, 1, 0.1]), ("ToeBase", [0.1 * sign, -0.05, 0.15])):
+                self.skin.joints[side + name] = np.array(point)
+                self.skin.weights[side + name] = np.zeros(2)
+        posed = t_pose(self.skin, straighten_legs=True)
+        length = np.linalg.norm([0.05, 0.5, 0.1]) + 0.5
+        np.testing.assert_allclose(posed.vertices[1], [-0.05, 1 - length, 0.1])
+        order = [1, 0, 1]
+        predicted = Skin(
+            posed.vertices[order],
+            posed.joints,
+            {k: v[order] for k, v in posed.weights.items()},
+            bend(posed, posed)[order],
+        )
+        result = compare(self.skin, predicted, input_vertices=self.skin.vertices[order])
+        for key in ("joint_mm", "weight_l1", "pose_mm", "local_bend_mm", "arm_angle_deg", "leg_angle_deg"):
+            self.assertAlmostEqual(result[key], 0)
+        uncorrected = compare(self.skin, self.skin, input_vertices=self.skin.vertices)
+        self.assertGreater(uncorrected["arm_angle_deg"], 50)
+        self.assertGreater(uncorrected["leg_angle_deg"], 0)
+        self.assertGreater(uncorrected["pose_mm"], 0)
+
     def test_wrong_weight_and_joint(self):
         weights = self.skin.weights.copy()
         weights["LeftHand"] = np.zeros(2)
