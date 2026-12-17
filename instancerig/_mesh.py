@@ -1,6 +1,6 @@
 from dataclasses import dataclass
-from hashlib import sha256
 from math import ceil, sqrt
+from zlib import crc32
 
 import cv2
 import numpy as np
@@ -47,13 +47,19 @@ def combine(model: rendering.TriangleMeshModel):
             part.metallic = material.base_metallic
             part.roughness = material.base_roughness
             if part.has_uvs and material.albedo_img is not None:
-                # Distinct materials often share the same base color image.
+                # Use a cheap fingerprint to find candidates, then compare the
+                # pixels before sharing an image across different materials.
                 image = np.asarray(material.albedo_img)
-                key = (image.shape, sha256(image).digest()) if len(meshes) > 1 else None
-                if key not in images:
-                    images[key] = len(textures)
+                key = (image.shape, image.dtype, crc32(image)) if len(meshes) > 1 else None
+                candidates = images.setdefault(key, [])
+                for i in candidates:
+                    if np.array_equal(image, np.asarray(textures[i])):
+                        part.texture_id = i
+                        break
+                else:
+                    part.texture_id = len(textures)
+                    candidates.append(part.texture_id)
                     textures.append(material.albedo_img)
-                part.texture_id = images[key]
         parts.append(part)
         if len(meshes) == 1:
             mesh = source

@@ -62,17 +62,15 @@ class InstanceRig:
     def auto_rig(self, input_path: str, output_path: str) -> Rig:
         self._generic_out_path = os.path.splitext(output_path)[0]
 
-        # load model
-        model: rendering.TriangleMeshModel = o3d.io.read_triangle_model(input_path)
+        mesh, parts = _mesh.combine(o3d.io.read_triangle_model(input_path))
+        with _gltf.prepare_export(self.export_method, mesh) as export:
+            rig = self.auto_rig_model(mesh, parts=parts)
 
-        mesh, parts = _mesh.combine(model)
-        rig = self.auto_rig_model(mesh, parts=parts)
+            self._update_progress("writing mesh")
+            if self.store_predictions:
+                _io.save_object(f"{self._generic_out_path}.pkl", rig)
 
-        self._update_progress("writing mesh")
-        if self.store_predictions:
-            _io.save_object(f"{self._generic_out_path}.pkl", rig)
-
-        self.export_method(output_path, self._mesh, rig)
+            export(output_path, self._mesh, rig)
         return rig
 
     def auto_rig_model(

@@ -2,7 +2,7 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 import open3d as o3d
@@ -69,6 +69,10 @@ class MeshTest(TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "person.glb"
             _gltf.export(str(path), mesh, rig, as_glb=True)
+            parallel = Path(tmp) / "parallel.glb"
+            with _gltf.prepare_export(partial(_gltf.export, as_glb=True), mesh) as export:
+                export(str(parallel), mesh, rig)
+            self.assertEqual(parallel.read_bytes(), path.read_bytes())
             skin, checks = read_glb(path)
             self.assertTrue(checks["base_color_texture"])
             np.testing.assert_array_equal(skin.weights["Spine"], [1, 0, 0, 1, 0, 0])
@@ -91,7 +95,12 @@ class MeshTest(TestCase):
             material.albedo_img = o3d.geometry.Image(np.full((3, 3, 4), 128, dtype=np.uint8))
             material.base_roughness = i
         model.materials = materials
-        mesh, parts = _mesh.combine(model)
+        with patch("instancerig._mesh.crc32", return_value=0):
+            mesh, parts = _mesh.combine(model)
+            materials[1].albedo_img = o3d.geometry.Image(np.full((3, 3, 4), 129, dtype=np.uint8))
+            model.materials = materials
+            different, _ = _mesh.combine(model)
+            self.assertEqual(len(different.textures), 2)
         self.assertEqual(len(mesh.textures), 1)
         rig = Rig(self.root, np.zeros((6, 4), dtype=int), np.tile([1, 0, 0, 0], (6, 1)), parts)
         with TemporaryDirectory() as tmp:
@@ -106,6 +115,15 @@ class MeshTest(TestCase):
                 self.assertEqual(material.alphaMode, "BLEND")
                 self.assertEqual(material.pbrMetallicRoughness.roughnessFactor, i)
                 self.assertEqual(material.pbrMetallicRoughness.baseColorTexture.index, 0)
+
+    def test_custom_exporter_skips_png_encoding(self):
+        mesh = o3d.geometry.TriangleMesh.create_box(create_uv_map=True)
+        mesh.textures = [o3d.geometry.Image(np.zeros((4, 4, 3), dtype=np.uint8))]
+        method = Mock()
+        with patch("instancerig._gltf._encode_texture") as encode:
+            with _gltf.prepare_export(method, mesh) as export:
+                self.assertIs(export, method)
+            encode.assert_not_called()
 
     def test_empty_model(self):
         with self.assertRaisesRegex(ValueError, "No triangle meshes"):

@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import partial
 from typing import List, Dict, Optional
 
 import cv2
@@ -33,8 +36,22 @@ def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint,
     return node_id
 
 
-def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig, as_glb: bool = False):
-    gltf = export_to_gtlf(mesh, rig)
+@contextmanager
+def prepare_export(method, mesh: o3d.geometry.TriangleMesh):
+    # Rigging changes vertex positions and normals, but never the texture pixels.
+    # Encode the independent images while detection and skinning are running.
+    exporter = method.func if isinstance(method, partial) else method
+    if exporter is not export or not mesh.has_textures() or not mesh.has_triangle_uvs():
+        yield method
+        return
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = {i: pool.submit(_encode_texture, np.asarray(image)) for i, image in enumerate(mesh.textures)}
+        yield partial(method, texture_jobs=jobs)
+
+
+def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig, as_glb: bool = False, *, texture_jobs=None):
+    gltf = export_to_gtlf(mesh, rig, texture_jobs=texture_jobs)
 
     if as_glb:
         gltf.save_binary(output_path)
@@ -42,7 +59,7 @@ def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig, as_glb: 
         gltf.save_json(output_path)
 
 
-def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2:
+def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig, *, texture_jobs=None) -> pygltflib.GLTF2:
     sequence = GLTFMeshSequence(node_name="Root")
     gltf = sequence.gltf
 
@@ -53,7 +70,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     gltf.scenes[0].nodes.append(len(gltf.nodes))
     gltf.nodes.append(mesh_node)
     gltf.meshes.append(pygltflib.Mesh())
-    _append_mesh(sequence, mesh, rig)
+    _append_mesh(sequence, mesh, rig, texture_jobs)
 
     # Skin indices follow the same joint order used for weight generation.
     joint_nodes: Dict[Joint, pygltflib.Node] = {}
@@ -92,7 +109,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     return sequence.pack()
 
 
-def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh, rig: Rig):
+def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh, rig: Rig, texture_jobs):
     points = np.float32(np.asarray(mesh.vertices))
     triangles = np.uint32(np.asarray(mesh.triangles))
     colors = np.float32(np.asarray(mesh.vertex_colors))
@@ -113,14 +130,20 @@ def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh, ri
     for part in rig.parts or _mesh.mesh_parts(mesh):
         indices = triangles[part.faces]
         if isinstance(part.vertices, slice):
-            indices = indices - (part.vertices.start or 0)
+            if part.vertices.start:
+                indices = indices - part.vertices.start
         else:
             indices = np.searchsorted(part.vertices, indices).astype(np.uint32)
         corners = None
         if mesh.has_triangle_uvs() and part.has_uvs:
             corners = np.asarray(mesh.triangle_uvs).reshape(-1, 3, 2)[part.faces].reshape(-1, 2).astype(np.float32)
         indices, source, uvs = _split_uvs(indices, corners, len(points[part.vertices]))
-        source = source + (part.vertices.start or 0) if isinstance(part.vertices, slice) else part.vertices[source]
+        if source is None:
+            source = part.vertices
+        elif isinstance(part.vertices, slice):
+            source += part.vertices.start or 0
+        else:
+            source = part.vertices[source]
 
         key = (part.material_id, part.texture_id if uvs is not None else None)
         if key not in materials:
@@ -132,7 +155,9 @@ def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh, ri
             if uvs is not None and part.texture_id is not None:
                 image = np.asarray(mesh.textures[part.texture_id])
                 if part.texture_id not in textures:
-                    textures[part.texture_id] = _append_texture(sequence, image)
+                    # Keep the original material order and release each encoded image once embedded.
+                    png = _encode_texture(image) if texture_jobs is None else texture_jobs.pop(part.texture_id).result()
+                    textures[part.texture_id] = _append_texture(sequence, png)
                 pbr.baseColorTexture = textures[part.texture_id]
                 if image.ndim == 3 and image.shape[2] == 4:
                     alpha = image[:, :, 3]
@@ -162,7 +187,7 @@ def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh, ri
 
 
 def _split_uvs(triangles, corners, vertex_count):
-    source = np.arange(vertex_count)
+    source = None
     uvs = None
     if corners is not None:
         # glTF indexes all attributes together. Split a vertex at a UV seam
@@ -180,13 +205,17 @@ def _split_uvs(triangles, corners, vertex_count):
     return triangles, source, uvs
 
 
-def _append_texture(sequence: GLTFMeshSequence, texture: np.ndarray):
-    # Store a lossless PNG directly in the binary buffer, avoiding a base64 copy.
+def _encode_texture(texture: np.ndarray) -> np.ndarray:
     if texture.ndim == 3 and texture.shape[2] in (3, 4):
         texture = cv2.cvtColor(texture, cv2.COLOR_RGB2BGR if texture.shape[2] == 3 else cv2.COLOR_RGBA2BGRA)
     ok, png = cv2.imencode(".png", texture)
     if not ok:
         raise ValueError("Could not encode base color texture")
+    return png
+
+
+def _append_texture(sequence: GLTFMeshSequence, png: np.ndarray):
+    # Store a lossless PNG directly in the binary buffer, avoiding a base64 copy.
     gltf = sequence.gltf
     view = pygltflib.BufferView(buffer=0, byteOffset=len(sequence.data), byteLength=png.nbytes)
     gltf.images.append(pygltflib.Image(bufferView=len(gltf.bufferViews), mimeType="image/png"))
