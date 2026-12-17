@@ -48,7 +48,7 @@ pip install instance-rig
 
 ## Usage
 
-To rig a 3D mesh (e.g., an `.obj` file), simply run the command line tool. The default output is a `.glb` file.
+To rig a 3D mesh (e.g., an `.obj` file), simply run the command line tool. The default output is a `.glb` file. Mesh parts share one skeleton and retain separate base color materials, textures and UVs in glTF and GLB.
 
 ```bash
 instance-rig input_mesh.obj
@@ -94,6 +94,8 @@ You can override this location by setting the `INSTANCERIG_CACHE_DIR` environmen
 The benchmark measures joint error, per-vertex weight L1 distance and vertex displacement after 60° elbow and knee bends. `bend_mm` uses reference axes and `local_bend_mm` uses the exported rig's local axes. Reports include all 22 joints and separate `shared_*` scores for comparison with the original 18 joints. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
 
 Run `uv run --group benchmark python -m benchmark.compare --t-pose` to measure corrected exports against the reference T-pose. Results in `.benchmark/t-pose/` include surface error in millimeters and limb angles in degrees.
+
+Use `--multi-material` to keep separate textures and material groups in the benchmark inputs.
 
 Add `--references /path/to/models` to benchmark local textured GLBs with a single skin and a supported Mixamo, Rigify or Character Creator skeleton. Both poses are generated from the bind pose. For files in centimeters, put `{"Character": {"scale": 0.01}}` in the folder's `manifest.json` for `Character.glb`.
 

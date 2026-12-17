@@ -7,7 +7,7 @@ import pygltflib
 from scipy.spatial import cKDTree
 from volumesh.GLTFMeshSequence import GLTFMeshSequence
 
-from instancerig import _math
+from instancerig import _math, _mesh
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
@@ -46,15 +46,14 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     sequence = GLTFMeshSequence(node_name="Root")
     gltf = sequence.gltf
 
-    # append basic mesh infos
-    source = _append_mesh(sequence, mesh)
     sequence_node = sequence.sequence_node
     sequence_node.extras.clear()
     # A skinned mesh ignores parent transforms in glTF. Keep it alongside the skeleton root.
-    gltf.scenes[0].nodes.extend(sequence_node.children)
-    sequence_node.children.clear()
-    mesh_node = gltf.nodes[1]
-    attributes = gltf.meshes[0].primitives[0].attributes
+    mesh_node = pygltflib.Node(mesh=0, name=MESH_NAME)
+    gltf.scenes[0].nodes.append(len(gltf.nodes))
+    gltf.nodes.append(mesh_node)
+    gltf.meshes.append(pygltflib.Mesh())
+    _append_mesh(sequence, mesh, rig)
 
     # Skin indices follow the same joint order used for weight generation.
     joint_nodes: Dict[Joint, pygltflib.Node] = {}
@@ -80,8 +79,7 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     gltf_bind_matrices = np.stack([j.inverse_bind_matrix.flatten(order="F") for j in list(rig.root_joint)])
 
     gltf_bind_matrices = np.float32(gltf_bind_matrices)
-    inverse_bind_matrices_id = len(gltf.accessors)
-    _add_vector_data(sequence, gltf_bind_matrices, component_type=pygltflib.FLOAT, type=pygltflib.MAT4, target=None)
+    inverse_bind_matrices_id = _add_vector_data(sequence, gltf_bind_matrices, type=pygltflib.MAT4, target=None)
 
     # add skin
     skin = pygltflib.Skin(
@@ -91,21 +89,10 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     gltf.skins.append(skin)
     mesh_node.skin = skin_id
 
-    # add joint_ids and weights
-    gltf_joint_ids = np.uint8(rig.joint_ids[source])
-    attributes.JOINTS_0 = len(gltf.accessors)
-    sequence._add_vector_data(gltf_joint_ids, component_type=pygltflib.UNSIGNED_BYTE, type=pygltflib.VEC4)
-
-    gltf_joint_weights = np.float32(rig.weights[source])
-    attributes.WEIGHTS_0 = len(gltf.accessors)
-    sequence._add_vector_data(gltf_joint_weights, component_type=pygltflib.FLOAT, type=pygltflib.VEC4)
-
-    if mesh.has_triangle_uvs() and mesh.has_textures():
-        _append_texture(sequence, np.asarray(mesh.textures[0]))
     return sequence.pack()
 
 
-def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh) -> np.ndarray:
+def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh, rig: Rig):
     points = np.float32(np.asarray(mesh.vertices))
     triangles = np.uint32(np.asarray(mesh.triangles))
     colors = np.float32(np.asarray(mesh.vertex_colors))
@@ -120,15 +107,69 @@ def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh) ->
         _, nearest = cKDTree(points[valid]).query(points[~valid])
         normals[~valid] = normals[valid][nearest]
 
-    source = np.arange(len(points))
+    gltf = sequence.gltf
+    materials = {}
+    textures = {}
+    for part in rig.parts or _mesh.mesh_parts(mesh):
+        indices = triangles[part.faces]
+        if isinstance(part.vertices, slice):
+            indices = indices - (part.vertices.start or 0)
+        else:
+            indices = np.searchsorted(part.vertices, indices).astype(np.uint32)
+        corners = None
+        if mesh.has_triangle_uvs() and part.has_uvs:
+            corners = np.asarray(mesh.triangle_uvs).reshape(-1, 3, 2)[part.faces].reshape(-1, 2).astype(np.float32)
+        indices, source, uvs = _split_uvs(indices, corners, len(points[part.vertices]))
+        source = source + (part.vertices.start or 0) if isinstance(part.vertices, slice) else part.vertices[source]
+
+        key = (part.material_id, part.texture_id if uvs is not None else None)
+        if key not in materials:
+            materials[key] = len(gltf.materials)
+            pbr = pygltflib.PbrMetallicRoughness(
+                baseColorFactor=list(part.color), metallicFactor=part.metallic, roughnessFactor=part.roughness
+            )
+            material = pygltflib.Material(pbrMetallicRoughness=pbr)
+            if uvs is not None and part.texture_id is not None:
+                image = np.asarray(mesh.textures[part.texture_id])
+                if part.texture_id not in textures:
+                    textures[part.texture_id] = _append_texture(sequence, image)
+                pbr.baseColorTexture = textures[part.texture_id]
+                if image.ndim == 3 and image.shape[2] == 4:
+                    alpha = image[:, :, 3]
+                    if alpha.min() < 255:
+                        material.alphaMode = "BLEND" if np.any((alpha > 0) & (alpha < 255)) else "MASK"
+            if part.color[3] < 1:
+                material.alphaMode = "BLEND"
+            # Thin alpha-textured surfaces such as hair cards are visible from both sides.
+            material.doubleSided = material.alphaMode != "OPAQUE"
+            gltf.materials.append(material)
+
+        primitive = pygltflib.Primitive(indices=len(gltf.accessors), material=materials[key])
+        gltf.meshes[0].primitives.append(primitive)
+        sequence._add_triangle_indices(indices)
+        attributes = primitive.attributes
+        attributes.POSITION = _add_vector_data(sequence, points[source])
+        if len(colors):
+            attributes.COLOR_0 = _add_vector_data(sequence, colors[source])
+        if valid.any():
+            attributes.NORMAL = _add_vector_data(sequence, normals[source])
+        if uvs is not None:
+            attributes.TEXCOORD_0 = _add_vector_data(sequence, uvs, type=pygltflib.VEC2)
+        attributes.JOINTS_0 = _add_vector_data(
+            sequence, np.uint8(rig.joint_ids[source]), component_type=pygltflib.UNSIGNED_BYTE, type=pygltflib.VEC4
+        )
+        attributes.WEIGHTS_0 = _add_vector_data(sequence, np.float32(rig.weights[source]), type=pygltflib.VEC4)
+
+
+def _split_uvs(triangles, corners, vertex_count):
+    source = np.arange(vertex_count)
     uvs = None
-    if mesh.has_triangle_uvs():
+    if corners is not None:
         # glTF indexes all attributes together. Split a vertex at a UV seam
         # and copy its original skin influences to each new vertex.
-        corners = np.asarray(mesh.triangle_uvs, dtype=np.float32)
         corners[:, 1] = 1 - corners[:, 1]
         indices = triangles.ravel()
-        uvs = np.zeros((len(points), 2), dtype=np.float32)
+        uvs = np.zeros((vertex_count, 2), dtype=np.float32)
         uvs[indices] = corners
         if not np.array_equal(uvs[indices], corners):
             pairs, inverse = np.unique(np.column_stack((indices, corners)), axis=0, return_inverse=True)
@@ -136,15 +177,7 @@ def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh) ->
             triangles = inverse.reshape(-1, 3).astype(np.uint32)
             uvs = pairs[:, 1:].astype(np.float32)
 
-    sequence.append_mesh(
-        points[source],
-        triangles,
-        colors[source] if len(colors) else None,
-        normals[source] if valid.any() else None,
-        uvs,
-        name=MESH_NAME,
-    )
-    return source
+    return triangles, source, uvs
 
 
 def _append_texture(sequence: GLTFMeshSequence, texture: np.ndarray):
@@ -159,8 +192,9 @@ def _append_texture(sequence: GLTFMeshSequence, texture: np.ndarray):
     gltf.images.append(pygltflib.Image(bufferView=len(gltf.bufferViews), mimeType="image/png"))
     gltf.bufferViews.append(view)
     sequence.data.extend(png.tobytes())
-    gltf.textures.append(pygltflib.Texture(source=0))
-    gltf.materials[0].pbrMetallicRoughness.baseColorTexture = pygltflib.TextureInfo(index=0)
+    sequence.data.extend(bytes(-len(sequence.data) % 4))
+    gltf.textures.append(pygltflib.Texture(source=len(gltf.images) - 1))
+    return pygltflib.TextureInfo(index=len(gltf.textures) - 1)
 
 
 def _add_vector_data(
@@ -190,3 +224,4 @@ def _add_vector_data(
         )
     )
     sequence.data += array_blob
+    return len(sequence.gltf.accessors) - 1

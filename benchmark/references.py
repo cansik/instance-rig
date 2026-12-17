@@ -122,7 +122,7 @@ def influences(gltf, attributes, columns, count):
     return weights / total
 
 
-def atlas(gltf, materials, uvs):
+def atlas(gltf, materials, uvs, groups=None):
     # Pack distinct base color images, not one copy per submesh.
     sources = []
     for i in materials:
@@ -138,15 +138,23 @@ def atlas(gltf, materials, uvs):
     size = ceil(sqrt(len(unique)))
     tile = 2048 // size
     image = Image.new("RGB", (size * tile, size * tile), "white")
+    textures = {}
     for i, source in enumerate(unique):
         view = gltf.bufferViews[gltf.images[source].bufferView]
         start = view.byteOffset or 0
         data = gltf.binary_blob()[start : start + view.byteLength]
         with Image.open(BytesIO(data)) as texture:
+            if groups is not None:
+                textures[source] = texture.convert("RGBA" if texture.has_transparency_data else "RGB")
             image.paste(
                 texture.convert("RGBA").resize((tile, tile)).convert("RGB"), (i % size * tile, i // size * tile)
             )
-    for uv, source in zip(uvs, sources):
+    start = 0
+    for uv, source, material in zip(uvs, sources, materials):
+        if groups is not None:
+            end = start + len(uv) // 3
+            groups.append((slice(start, end), material, textures[source], uv * [1, -1] + [0, 1]))
+            start = end
         i = unique.index(source)
         uv -= np.floor(np.median(uv, axis=0))
         uv[:] = (np.clip(uv, 0, 1) + [i % size, i // size]) / size
@@ -154,7 +162,7 @@ def atlas(gltf, materials, uvs):
     return image, np.vstack(uvs)
 
 
-def load_character(path: Path, scale: float):
+def load_character(path: Path, scale: float, groups=None):
     if not np.isfinite(scale) or scale <= 0:
         raise ValueError("Expected a positive scale in meters per unit")
     gltf = GLTF2.load_binary(str(path))
@@ -188,7 +196,7 @@ def load_character(path: Path, scale: float):
             offset += len(points)
             materials.append(p.material)
             uvs.append(read(gltf, a.TEXCOORD_0)[indices].astype(float))
-    image, uv = atlas(gltf, materials, uvs)
+    image, uv = atlas(gltf, materials, uvs, groups)
     points = np.vstack(vertices)
     if joints["LeftArm"][0] <= joints["RightArm"][0] or joints["Head"][1] <= joints["Hips"][1]:
         raise ValueError("Expected a Y-up reference facing +Z")
@@ -219,14 +227,21 @@ def export_reference(path, skin, faces, uv, image):
     _gltf.export(str(path), mesh, rig, as_glb=True)
 
 
-def prepare(path: Path, scale: float, output: Path, sources: dict, corrected: bool):
+def prepare(path: Path, scale: float, output: Path, sources: dict, corrected: bool, multi_material=False):
     name = path.stem
-    skin, faces, uv, image, source = load_character(path, scale)
+    groups = [] if multi_material else None
+    skin, faces, uv, image, source = load_character(path, scale, groups)
+    if multi_material:
+        input_uv = np.vstack([raw for _, _, _, raw in groups])
+        materials = [(selection, key, texture) for selection, key, texture, _ in groups]
+    else:
+        input_uv = uv
+        materials = [(slice(None), 0, image)]
     sources[name] = {**source, "triangles": len(faces), "scale": scale}
     folder = output / "inputs" / name
     folder.mkdir(parents=True, exist_ok=True)
     poses = (("a", t_pose(skin, arm_drop_deg=45)), ("t", t_pose(skin)))
-    for obj, reference in write_inputs(folder, poses, faces, uv, image):
+    for obj, reference in write_inputs(folder, poses, faces, input_uv, materials):
         target = t_pose(reference, straighten_legs=True) if corrected else reference
         export_reference(output / "references" / f"{name}_{obj.stem}.glb", target, faces, uv, image)
         yield obj, reference

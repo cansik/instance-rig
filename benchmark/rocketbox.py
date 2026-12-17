@@ -1,3 +1,4 @@
+import gc
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +41,17 @@ for prefix, side in (("L ", "Left"), ("R ", "Right")):
 
 
 def load_character(path: Path):
-    # Copy arrays while the native scene and its child objects are still alive.
+    # ufbx 0.0.5 can crash during cyclic GC while visiting native skin clusters.
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        return _read_character(path)
+    finally:
+        if enabled:
+            gc.enable()
+
+
+def _read_character(path: Path):
     with ufbx.load_file(str(path), target_axes=ufbx.axes_right_handed_y_up, target_unit_meters=1.0) as scene:
         mesh = scene.meshes[0]
         skin = mesh.skin_deformers[0]
@@ -67,21 +78,27 @@ def load_character(path: Path):
 
         if joints.keys() != weights.keys() or not np.allclose(sum(weights.values()), 1):
             raise ValueError(f"Missing reference joints or weights in {path}")
-        # Pack the three materials into one texture. InstanceRig reads only the first mesh.
         uv = np.array(mesh.vertex_uv.values)[np.array(mesh.vertex_uv.indices)]
-        uv[:, 0] = (uv[:, 0] + np.repeat(np.array(mesh.face_material), 3)) / 3
+        materials = np.array(mesh.face_material)
         faces = np.array(mesh.vertex_indices).reshape(-1, 3)
-        return Skin(vertices, joints, weights), faces, uv
+        return Skin(vertices, joints, weights), faces, uv, materials
 
 
-def prepare(directory: Path, name: str):
+def prepare(directory: Path, name: str, multi_material=False):
     source = directory / "rocketbox"
     download(source, name)
-    skin, faces, uv = load_character(source / f"{name}.fbx")
-    folder = directory / name
+    skin, faces, uv, ids = load_character(source / f"{name}.fbx")
+    folder = (directory / "multi-material" if multi_material else directory) / name
     folder.mkdir(parents=True, exist_ok=True)
     atlas = Image.new("RGB", (3072, 1024))
+    materials = []
     for i, part in enumerate(("body", "head", "opacity")):
         with Image.open(source / f"{CHARACTERS[name]}_{part}_color.tga") as texture:
-            atlas.paste(texture.convert("RGB").resize((1024, 1024)), (i * 1024, 0))
-    yield from write_inputs(folder, (("a", skin), ("t", t_pose(skin))), faces, uv, atlas)
+            if multi_material:
+                materials.append((ids == i, i, texture.convert("RGBA" if "A" in texture.getbands() else "RGB")))
+            else:
+                atlas.paste(texture.convert("RGB").resize((1024, 1024)), (i * 1024, 0))
+    if not multi_material:
+        uv[:, 0] = (uv[:, 0] + np.repeat(ids, 3)) / 3
+        materials = [(slice(None), 0, atlas)]
+    yield from write_inputs(folder, (("a", skin), ("t", t_pose(skin))), faces, uv, materials)

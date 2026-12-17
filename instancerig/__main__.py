@@ -47,7 +47,8 @@ def parse_arguments():
     if args.output is not None:
         args.output = os.path.abspath(args.output)
     else:
-        args.output = os.path.abspath(f"{os.path.splitext(args.input)[0]}.glb")
+        stem, suffix = os.path.splitext(args.input)
+        args.output = f"{stem}_rigged.glb" if suffix.lower() == ".glb" else f"{stem}.glb"
 
     output_path = Path(args.output)
     output_format = output_path.suffix.lower()

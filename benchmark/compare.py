@@ -40,7 +40,7 @@ def evaluate(rigger: InstanceRig, path: Path, reference: Skin, runs: int, output
     if rigger.t_pose:
         # Recover the import order outside the timed pipeline.
         model = o3d.io.read_triangle_model(str(path))
-        source = np.asarray(model.meshes[0].mesh.vertices)
+        source = np.vstack([np.asarray(info.mesh.vertices) for info in model.meshes if info.mesh.has_triangles()])
     scores = compare(reference, prediction, input_vertices=source)
     cv2.imwrite(str(output.with_suffix(".jpg")), rigger.body_pix.image)
     return {
@@ -60,6 +60,9 @@ def main():
     parser.add_argument("--runs", type=int, default=3, help="Measured runs per input after warm-up")
     parser.add_argument("--backend", choices=["onnx", "coreml"], help="Default matches instance-rig")
     parser.add_argument("--t-pose", action="store_true", help="Score corrected exports against a canonical T-pose")
+    parser.add_argument(
+        "--multi-material", action="store_true", help="Keep separate base color textures and UVs in the inputs"
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.runs < 1:
@@ -67,6 +70,8 @@ def main():
 
     if args.output is None:
         args.output = Path(".benchmark/t-pose" if args.t_pose else ".benchmark/results")
+        if args.multi_material:
+            args.output = args.output / "multi-material"
         if args.references:
             args.output = args.output / args.references.resolve().name
     args.output.mkdir(parents=True, exist_ok=True)
@@ -94,6 +99,7 @@ def main():
         "python": platform.python_version(),
         "runs": args.runs,
         "t_pose": args.t_pose,
+        "multi_material": args.multi_material,
         "cases": results,
     }
     if args.references:
@@ -104,12 +110,14 @@ def main():
     def inputs():
         for character in characters:
             if not args.references:
-                yield from rocketbox.prepare(Path(".benchmark"), character)
+                yield from rocketbox.prepare(Path(".benchmark"), character, args.multi_material)
                 continue
             name = character.stem
             try:
                 scale = settings.get(name, {}).get("scale", 1.0)
-                yield from references.prepare(character, scale, args.output, report["sources"], args.t_pose)
+                yield from references.prepare(
+                    character, scale, args.output, report["sources"], args.t_pose, args.multi_material
+                )
             except Exception as error:
                 for pose in ("A", "T"):
                     results.setdefault(f"{name}/{pose}", {"error": f"{type(error).__name__}: {error}"})

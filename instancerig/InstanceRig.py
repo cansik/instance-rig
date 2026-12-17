@@ -16,7 +16,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
-from instancerig import _joints, _skinning, _vision, _io, _gltf, _preview
+from instancerig import _joints, _mesh, _skinning, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa, PART_ID_TO_NAME
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
@@ -65,46 +65,40 @@ class InstanceRig:
         # load model
         model: rendering.TriangleMeshModel = o3d.io.read_triangle_model(input_path)
 
-        mesh_info: rendering.TriangleMeshModel.MeshInfo = model.meshes[0]
-        mesh = mesh_info.mesh
-
-        # load material if possible
-        if len(model.materials) > 0:
-            material = model.materials[mesh_info.material_idx]
-        else:
-            material = None
-
-        # check if mesh has colors or triangle normals -> otherwise calculate them
-        if not mesh.has_triangle_normals() and not mesh.has_vertex_colors() and not mesh.has_textures():
-            mesh.compute_triangle_normals()
-
-        self._mesh: o3d.geometry.TriangleMesh = mesh
-
-        # todo: normalize and center 3d model! (front facing)
-        # maybe even rotate it
-
-        rig = self.auto_rig_model(self._mesh, material)
+        mesh, parts = _mesh.combine(model)
+        rig = self.auto_rig_model(mesh, parts=parts)
 
         self._update_progress("writing mesh")
-        # Open3D keeps the OBJ's base color image on the material, outside the mesh.
-        if material is not None and material.albedo_img is not None and not mesh.has_textures():
-            mesh.textures = [material.albedo_img]
         if self.store_predictions:
             _io.save_object(f"{self._generic_out_path}.pkl", rig)
 
         self.export_method(output_path, self._mesh, rig)
         return rig
 
-    def auto_rig_model(self, mesh: geometry.TriangleMesh, material: Optional[rendering.MaterialRecord] = None) -> Rig:
+    def auto_rig_model(
+        self,
+        mesh: geometry.TriangleMesh,
+        material: Optional[rendering.MaterialRecord] = None,
+        *,
+        parts: list[_mesh.MeshPart] | None = None,
+    ) -> Rig:
         self._mesh = mesh
 
         self._update_progress("generating joints")
-        root_joint = self.generate_joints(mesh, material)
+        if parts is None:
+            parts = _mesh.mesh_parts(mesh)
+        preview = mesh
+        if material is None:
+            preview, material = _mesh.detection_mesh(mesh, parts)
+        elif material.albedo_img is not None and len(parts) == 1:
+            mesh.textures = [material.albedo_img]
+            parts[0].texture_id = 0
+        root_joint = self.generate_joints(preview, material)
 
         self._update_progress("generating skin")
         joint_ids, weights = self.generate_skin(root_joint)
 
-        rig = Rig(root_joint, joint_ids, weights)
+        rig = Rig(root_joint, joint_ids, weights, parts)
 
         if self.t_pose:
             self._update_progress("applying T-pose correction")

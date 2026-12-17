@@ -187,13 +187,19 @@ def read_glb(path: Path) -> tuple[Skin, dict]:
 
     (node,) = [gltf.nodes[i] for i in world if gltf.nodes[i].skin is not None]
     skin = gltf.skins[node.skin]
-    (primitive,) = gltf.meshes[node.mesh].primitives
-    attributes = primitive.attributes
-    vertices = read(attributes.POSITION)
-    ids = read(attributes.JOINTS_0)
-    weights = read(attributes.WEIGHTS_0)
-    if ids.shape != weights.shape or len(ids) != len(vertices) or ids.max() >= len(skin.joints):
-        raise ValueError("Invalid vertex or joint indices")
+    primitives = gltf.meshes[node.mesh].primitives
+    positions, joints, influences = [], [], []
+    for primitive in primitives:
+        attributes = primitive.attributes
+        vertices = read(attributes.POSITION)
+        ids = read(attributes.JOINTS_0)
+        weights = read(attributes.WEIGHTS_0)
+        if ids.shape != weights.shape or len(ids) != len(vertices) or ids.max() >= len(skin.joints):
+            raise ValueError("Invalid vertex or joint indices")
+        positions.append(vertices)
+        joints.append(ids)
+        influences.append(weights)
+    vertices, ids, weights = np.vstack(positions), np.vstack(joints), np.vstack(influences)
     if np.any(weights < 0) or not np.allclose(weights.sum(axis=1), 1, atol=1e-5):
         raise ValueError("Invalid or unnormalized weights")
 
@@ -224,18 +230,23 @@ def read_glb(path: Path) -> tuple[Skin, dict]:
             if np.linalg.norm(direction) > 0:
                 cosine = world[i][:3, 1] @ direction / np.linalg.norm(direction)
                 alignment.append(np.degrees(np.arccos(np.clip(cosine, -1, 1))))
-    material = gltf.materials[primitive.material] if primitive.material is not None else None
-    pbr = material.pbrMetallicRoughness if material else None
-    color = pbr.baseColorTexture if pbr else None
-    textured = False
-    if color is not None:
+
+    def textured(primitive):
+        material = gltf.materials[primitive.material] if primitive.material is not None else None
+        pbr = material.pbrMetallicRoughness if material else None
+        color = pbr.baseColorTexture if pbr else None
+        if color is None or getattr(primitive.attributes, f"TEXCOORD_{color.texCoord or 0}", None) is None:
+            return False
         source = gltf.textures[color.index].source
-        uv = getattr(attributes, f"TEXCOORD_{color.texCoord or 0}", None)
-        if source is not None and uv is not None:
-            image = gltf.images[source]
-            textured = image.bufferView is not None or bool(image.uri)
+        if source is None:
+            return False
+        image = gltf.images[source]
+        return image.bufferView is not None or bool(image.uri)
+
     return Skin(vertices, joints, dense, bent), {
         "bind_max_error": float(bind_error),
-        "base_color_texture": textured,
+        "base_color_texture": all(textured(p) for p in primitives),
+        "primitives": len(primitives),
+        "materials": len(gltf.materials),
         "axis_error_deg": float(np.mean(alignment)) if alignment else None,
     }
