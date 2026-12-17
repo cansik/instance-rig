@@ -1,5 +1,6 @@
 import numpy as np
 from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 
 from instancerig.model.Joint import Joint
 
@@ -60,6 +61,73 @@ def _blend_limbs(joints: list[Joint], vertices: np.ndarray, weights: np.ndarray,
         weights[rows, parent] = total[rows] - weights[rows, i]
 
 
+def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray, weights: np.ndarray):
+    indices = {joint.name: i for i, joint in enumerate(joints)}
+    parts = ("UpLeg", "Leg", "Foot", "ToeBase")
+    if not all(side + part in indices for side in ("Left", "Right") for part in parts):
+        return
+    left, right = ([indices[side + part] for part in parts] for side in ("Left", "Right"))
+    origin = joints[right[0]].world_position
+    axis = joints[left[0]].world_position - origin
+    if not axis.any():
+        return
+    position = (vertices - origin) @ axis / (axis @ axis)
+    total = weights[:, left] + weights[:, right]
+    leg = total.sum(axis=1)
+    share = np.divide(weights[:, left].sum(axis=1), leg, out=np.zeros_like(leg), where=leg > 0)
+    a = triangles.ravel()
+    b = np.roll(triangles, 1, axis=1).ravel()
+    valid = (leg[a] > 0) & (leg[b] > 0) & (a != b)
+    a, b = a[valid], b[valid]
+    if not len(a):
+        return
+
+    # Correct stray labels on each separate trouser leg by majority vote.
+    hips, knees = [(joints[i].world_position[1] + joints[j].world_position[1]) / 2 for i, j in zip(left[:2], right[:2])]
+    shape = (len(vertices), len(vertices))
+    fixed = np.zeros(len(vertices), dtype=bool)
+    # Try mid-thigh first, then lower cuts down to the knee if clothing joins the legs.
+    for level in (0.5, 0.2, 0.0):
+        lower = vertices[:, 1] < knees + level * (hips - knees)
+        if not np.any(lower & ~fixed & (leg > 0)):
+            break
+        cut = lower[a] & lower[b]
+        graph = csr_matrix((np.ones(cut.sum()), (a[cut], b[cut])), shape=shape)
+        _, component = connected_components(graph, directed=False)
+        votes = np.bincount(component, weights=leg * share)
+        mass = np.bincount(component, weights=leg)
+        # Require 90% agreement and keep a surface spanning both hips free to blend.
+        spans = (np.bincount(component, weights=position <= 0) > 0) & (
+            np.bincount(component, weights=position >= 1) > 0
+        )
+        confident = (votes > 0.9 * mass) | (votes < 0.1 * mass)
+        separate = lower & ~fixed & (confident & ~spans)[component]
+        share[separate] = (votes > 0.5 * mass)[component[separate]]
+        fixed |= separate
+
+    # A skirt or crotch spans both thighs. Blend only the left/right share
+    # along that surface, keeping the separate legs and other weights intact.
+    crossing = (share[a] > 0.5) != (share[b] > 0.5)
+    shared = np.zeros(len(vertices), dtype=bool)
+    shared[a[crossing]] = shared[b[crossing]] = True
+    adjacent = shared[a] | shared[b]
+    shared[a[adjacent]] = shared[b[adjacent]] = True
+    shared &= ~fixed
+    share[shared] = np.clip(position[shared], 0, 1)
+
+    lengths = np.linalg.norm(vertices[a] - vertices[b], axis=1)
+    graph = csr_matrix((1 / np.maximum(lengths, 1e-10), (a, b)), shape=shape)
+    graph = graph + graph.T
+    degree = np.asarray(graph.sum(axis=1)).ravel()
+    blend = (degree > 0) & ~fixed
+    for _ in range(5):
+        share[blend] = 0.5 * (share[blend] + (graph @ share)[blend] / degree[blend])
+    # Ease into the nearer leg so the outer hem follows the knee through a stride.
+    share = share**2 / (share**2 + (1 - share) ** 2)
+    weights[:, left] = total * share[:, None]
+    weights[:, right] = total - weights[:, left]
+
+
 def _smooth(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray, weights: np.ndarray, height: float):
     # Only neighbors in the skeleton can share influences. BodyPix can put
     # the upper arm next to the chest without a separate clavicle label.
@@ -70,8 +138,11 @@ def _smooth(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray, we
             parent = indices[joint.parent]
             allowed[i, parent] = allowed[parent, i] = True
             if joint.name in ("LeftArm", "RightArm") and joint.parent.parent:
-                chest = indices[joint.parent.parent]
-                allowed[i, chest] = allowed[chest, i] = True
+                # The underside of a sleeve can also meet the lower chest.
+                chest = joint.parent.parent
+                for neighbor in (chest, chest.parent):
+                    if neighbor and neighbor.name in ("Spine1", "Spine2"):
+                        allowed[i, indices[neighbor]] = allowed[indices[neighbor], i] = True
 
     seed = weights.argmax(axis=1)
     mask = allowed[seed] | (weights > 0)
@@ -108,7 +179,9 @@ def refine_weights(
     dense = np.zeros((len(vertices), len(joints)))
     np.add.at(dense, (np.arange(len(first))[:, None], ids[first]), weights[first])
     _blend_neck(joints, vertices, dense)
-    _smooth(joints, vertices, index[triangles], dense, height)
+    triangles = index[triangles]
+    _smooth(joints, vertices, triangles, dense, height)
+    _blend_legs(joints, vertices, triangles, dense)
     # Shape the hinge transitions last so smoothing doesn't widen them.
     _blend_limbs(joints, vertices, dense, height)
 

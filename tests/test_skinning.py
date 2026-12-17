@@ -65,6 +65,53 @@ class SkinningTest(TestCase):
         self.assertEqual(weights[:6, 3].sum(), 0)
         self.assertEqual(weights[9, 1], 1)
 
+    def leg_joints(self):
+        joints = [Joint("Hips")]
+        for side, x in (("Left", 1), ("Right", -1)):
+            for part, y in (("UpLeg", 2), ("Leg", 1), ("Foot", 0), ("ToeBase", 0)):
+                joints.append(Joint(side + part, np.array([x, y, 0])))
+        return joints
+
+    def test_stray_shin_label_on_separate_trouser_leg(self):
+        # Two close surfaces with no connecting edges. Only the first leg has a bad label.
+        strip = [[x, y, 0] for y in np.linspace(0.1, 0.9, 6) for x in (0.01, 1)]
+        vertices = np.vstack((strip, -np.array(strip) * [1, -1, 1]))
+        faces = np.array([[i, i + 1, i + 2] for i in range(10)])
+        triangles = np.vstack((faces, faces + len(strip)))
+        weights = np.zeros((len(vertices), 9))
+        weights[:12, 2] = 1
+        weights[12:, 6] = 1
+        weights[4, [2, 6]] = [0, 1]
+        _skinning._blend_legs(self.leg_joints(), vertices, triangles, weights)
+        np.testing.assert_array_equal(weights[:12, 2], 1)
+        np.testing.assert_array_equal(weights[12:, 6], 1)
+        np.testing.assert_array_equal(weights.sum(axis=1), 1)
+
+    def test_shared_hem_blends_without_moving_the_shins(self):
+        vertices = np.array([[x, y, 0] for y in (1.3, 1.0) for x in (-1, 0, 1)] + [[-1, 0.5, 0], [1, 0.5, 0]])
+        triangles = np.array([[0, 1, 3], [3, 1, 4], [1, 2, 5], [1, 5, 4], [0, 3, 6], [2, 5, 7]])
+        weights = np.zeros((len(vertices), 9))
+        weights[np.arange(len(vertices)), [5, 1, 1, 5, 5, 1, 6, 2]] = 1
+        weights[1, :2] = [0.3, 0.7]
+        _skinning._blend_legs(self.leg_joints(), vertices, triangles, weights)
+        self.assertTrue(0.25 < weights[4, 1] < 0.75)
+        self.assertEqual(weights[1, 0], 0.3)
+        self.assertEqual(weights[6, 6], 1)
+        self.assertEqual(weights[7, 2], 1)
+        np.testing.assert_allclose(weights.sum(axis=1), 1)
+
+    def test_sleeve_can_blend_with_lower_chest(self):
+        chest = Joint("Spine1")
+        upper = Joint("Spine2")
+        shoulder = Joint("LeftShoulder")
+        chest.add_child(upper)
+        upper.add_child(shoulder)
+        shoulder.add_child(Joint("LeftArm"))
+        vertices = np.array([[0, 0, 0], [0.01, 0, 0], [0, 0.01, 0], [0, 1, 0]])
+        weights = self.refine(list(chest), vertices, np.array([[0, 1, 2]]), [0, 3, 3, 0])
+        self.assertTrue(0 < weights[0, 3] < 1)
+        self.assertTrue(0 < weights[1, 0] < 1)
+
     def test_neck_preserves_other_influences(self):
         joints = [
             Joint("Spine2"),
