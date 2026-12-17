@@ -46,6 +46,13 @@ Requires Python 3.12 or newer.
 pip install instance-rig
 ```
 
+### Upgrading from 1.2.0 to 2.0.0
+
+* Use Python 3.12 or newer and regenerate cached predictions. BodyPix now runs on ONNX Runtime.
+* Remove `--t-pose`, `--smooth-weights` and `--smooth-weights-factor`. T-pose correction and weight blending are automatic. Use `--keep-pose` to preserve the input pose.
+* Update bone mappings for the new 22-joint Mixamo-style skeleton, including the clavicles and toes.
+* In Python, `auto_rig()` selects the exporter by file extension. Use `.glb` for binary output or `.gltf` for JSON with a separate `.bin`.
+
 ## Usage
 
 The CLI and Python API rebind the mesh to a T-pose by default and write a `.glb` beside the input file. Mesh parts share one skeleton and retain separate base color materials, textures and UVs in glTF and GLB.
@@ -68,6 +75,14 @@ Rig a mesh and save it as a glTF file.
 ```bash
 instance-rig character.obj --output character.gltf
 ```
+
+### Unity 6
+
+1. Install [UnityGLTF](https://github.com/KhronosGroup/UnityGLTF) (tested with 2.25.1) and drag the generated `.glb` into `Assets`.
+2. Select the file, open **Animation**, set **Animation Type** to **Mecanim Humanoid** and click **Apply**.
+3. Drag the model into the scene and assign an Animator Controller with a Humanoid clip.
+
+For runtime loading, use UnityGLTF's `GLTFSceneImporter`, map the bones to Unity's Humanoid names and assign the avatar created by `AvatarBuilder.BuildHumanAvatar` to the Animator.
 
 ### Gradio
 
@@ -103,7 +118,6 @@ Add `--references /path/to/models` to benchmark local textured GLBs with a singl
 
 * **Pose Assumption**: Use an upright A- or T-pose with +Y up and +Z forward. Input scale is preserved. Use meters for glTF.
 * **Single View**: The analysis relies on a single frontal view, so occluded parts or complex poses may not be rigged correctly. 
-* **Rig Compatibility**: Automatic Unity Humanoid mapping and Mixamo retargeting are unverified. Tools expecting the original joint names need updated mappings.
 * **Collada Export**: The `.dae` export is currently experimental and only supports mesh data. Joints and skin weights are not included in the export.
 
 ## Credits

@@ -27,9 +27,9 @@ def rig_model(input_zip_path: Path):
     rigger.on_progress = print_progress
 
     try:
-        output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), Path(input_zip_path.name))
+        output_zip_path = base_app.auto_rig(rigger, Path(work_dir.name), Path(input_zip_path))
     except base_app.NoModelInZipException:
-        print(f"No obj file found in f{input_zip_path}!")
+        print(f"No OBJ file found in {input_zip_path}!")
     except Exception as ex:
         print(f"Reconstruction did not work: {ex}")
 

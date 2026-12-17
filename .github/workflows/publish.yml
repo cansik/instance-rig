@@ -29,15 +29,15 @@ jobs:
       version: ${{ steps.get_version.outputs.version }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version-file: ".python-version"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
 
       - name: Get library version
         id: get_version
@@ -50,11 +50,21 @@ jobs:
           )
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Check release tag before either publication
+        if: ${{ github.event.inputs.publishReleases == 'true' }}
+        run: |
+          TAG="v${{ steps.get_version.outputs.version }}"
+          existing=$(git ls-remote --tags origin "refs/tags/${TAG}")
+          if [ -n "$existing" ]; then
+            echo "Release tag ${TAG} already exists. Bump project.version before publishing."
+            exit 1
+          fi
+
       - name: Build
         run: make build
 
       - name: Upload dist artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: python-dist
           path: dist/*
@@ -74,19 +84,10 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: "Guard: fail if release tag already exists"
-        run: |
-          TAG="v${{ needs.build.outputs.version }}"
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "Error: tag ${TAG} already exists on origin."
-            echo "Please bump project.version in pyproject.toml and rerun the workflow."
-            exit 1
-          fi
+      - uses: actions/checkout@v6
 
       - name: Download dist artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: python-dist
           path: dist
@@ -97,6 +98,7 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: dist/*
           tag: v${{ needs.build.outputs.version }}
+          target_commit: ${{ github.sha }}
           release_name: "Version ${{ needs.build.outputs.version }}"
           body: "Prebuilt package version ${{ needs.build.outputs.version }}."
           overwrite: false
@@ -117,7 +119,7 @@ jobs:
 
     steps:
       - name: Download dist artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: python-dist
           path: dist

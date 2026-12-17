@@ -7,8 +7,8 @@ authors:
     affiliation: "Zurich University of the Arts (ZHdK)"
 title: "instance-rig"
 type: software
-version: "1.2.0"
-date-released: 2026-02-24
+version: "2.0.0"
+date-released: 2026-12-17
 identifiers:
   - type: doi
     value: 10.5281/zenodo.18755890
