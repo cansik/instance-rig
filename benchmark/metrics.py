@@ -23,8 +23,8 @@ class Skin:
     local_bend_vertices: np.ndarray | None = None
 
 
-def t_pose(skin: Skin, *, straighten_legs: bool = False) -> Skin:
-    """Keep the original stance for generated inputs. Use vertical legs for the correction target."""
+def t_pose(skin: Skin, *, straighten_legs: bool = False, arm_drop_deg: float = 0) -> Skin:
+    """Lower the arms for A-pose inputs. Use vertical legs only for the correction target."""
     vertices = skin.vertices.copy()
     joints = skin.joints.copy()
 
@@ -37,8 +37,10 @@ def t_pose(skin: Skin, *, straighten_legs: bool = False) -> Skin:
 
     for side, sign in (("Left", 1), ("Right", -1)):
         shoulder, elbow, wrist = [side + joint for joint in ("Arm", "ForeArm", "Hand")]
-        align(shoulder, elbow, [sign, 0, 0], skin.weights[shoulder])
-        align(elbow, wrist, [sign, 0, 0], skin.weights[elbow] + skin.weights[wrist])
+        angle = np.radians(arm_drop_deg)
+        direction = [sign * np.cos(angle), -np.sin(angle), 0]
+        align(shoulder, elbow, direction, skin.weights[shoulder])
+        align(elbow, wrist, direction, skin.weights[elbow] + skin.weights[wrist])
         if straighten_legs:
             hip, knee, ankle, toe = [side + joint for joint in ("UpLeg", "Leg", "Foot", "ToeBase")]
             align(hip, knee, [0, -1, 0], skin.weights[hip])
@@ -94,6 +96,12 @@ def compare(reference: Skin, prediction: Skin, *, input_vertices: np.ndarray | N
             difference[parent] += difference.pop(joint)
     target = bend(reference, reference)
     bend_error = np.linalg.norm(target - bend(prediction, reference)[index], axis=1) * 1000
+    # Opposite limbs can move together in the bend test but separate during a stride.
+    left = np.isin(names, ["LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase"])
+    right = np.isin(names, ["RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"])
+    wrong_leg = ((expected[left].sum(0) > 0.5) & (actual[right].sum(0) > 0.5)) | (
+        (expected[right].sum(0) > 0.5) & (actual[left].sum(0) > 0.5)
+    )
     mismatches = Counter(
         f"{a} -> {b}" for a, b in zip(names[expected.argmax(axis=0)], names[actual.argmax(axis=0)]) if a != b
     )
@@ -105,6 +113,7 @@ def compare(reference: Skin, prediction: Skin, *, input_vertices: np.ndarray | N
         "joints_mm": errors,
         "limb_joint_mm": float(np.mean([v for k, v in errors.items() if k.startswith(("Left", "Right"))])),
         "weight_l1": float(weight_error.mean()),
+        "opposite_leg_vertices": int(wrong_leg.sum()),
         "dominant_joint_mismatches": dict(mismatches.most_common()),
         "bend_mm": float(bend_error.mean()),
         "bend_p95_mm": float(np.percentile(bend_error, 95)),
@@ -126,8 +135,19 @@ def compare(reference: Skin, prediction: Skin, *, input_vertices: np.ndarray | N
     if prediction.local_bend_vertices is not None:
         error = np.linalg.norm(target - prediction.local_bend_vertices[index], axis=1) * 1000
         scores["local_bend_mm"] = float(error.mean())
-        scores["local_bend_p95_mm"] = float(np.percentile(error, 95))
+        scores["local_bend_p95_mm"], scores["local_bend_p99_mm"] = np.percentile(error, [95, 99]).tolist()
     return scores
+
+
+def local_matrix(node):
+    local = np.eye(4)
+    if node.matrix:
+        local = np.array(node.matrix).reshape(4, 4).T
+    else:
+        local[:3, 3] = node.translation or [0, 0, 0]
+        rotation = Rotation.from_quat(node.rotation or [0, 0, 0, 1])
+        local[:3, :3] = rotation.as_matrix() * (node.scale or [1, 1, 1])
+    return local
 
 
 def read_glb(path: Path) -> tuple[Skin, dict]:
@@ -154,13 +174,7 @@ def read_glb(path: Path) -> tuple[Skin, dict]:
         if index in world:
             raise ValueError("Duplicate node in skeleton")
         node = gltf.nodes[index]
-        local = np.eye(4)
-        if node.matrix:
-            local = np.array(node.matrix).reshape(4, 4).T
-        else:
-            local[:3, 3] = node.translation or [0, 0, 0]
-            rotation = Rotation.from_quat(node.rotation or [0, 0, 0, 1])
-            local[:3, :3] = rotation.as_matrix() * (node.scale or [1, 1, 1])
+        local = local_matrix(node)
         world[index] = parent @ local
         if node.name in angles:
             local[:3, :3] = local[:3, :3] @ Rotation.from_euler("x", angles[node.name], degrees=True).as_matrix()

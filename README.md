@@ -95,6 +95,8 @@ The benchmark measures joint error, per-vertex weight L1 distance and vertex dis
 
 Run `uv run --group benchmark python -m benchmark.compare --t-pose` to measure corrected exports against the reference T-pose. Results in `.benchmark/t-pose/` include surface error in millimeters and limb angles in degrees.
 
+Add `--references /path/to/models` to benchmark local textured GLBs with a single skin and a supported Mixamo, Rigify or Character Creator skeleton. Both poses are generated from the bind pose. For files in centimeters, put `{"Character": {"scale": 0.01}}` in the folder's `manifest.json` for `Character.glb`.
+
 ## Limitations
 
 * **Pose Assumption**: Use an upright A- or T-pose with +Y up and +Z forward. Input scale is preserved. Use meters for glTF.

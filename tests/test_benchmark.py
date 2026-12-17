@@ -5,9 +5,11 @@ from unittest import TestCase
 import cv2
 import numpy as np
 import open3d as o3d
+from PIL import Image
 from pygltflib import GLTF2
 
 from benchmark.metrics import Skin, bend, compare, read_glb, t_pose
+from benchmark.references import export_reference, load_character
 from instancerig import _gltf
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
@@ -34,6 +36,47 @@ class BenchmarkTest(TestCase):
         np.testing.assert_allclose(self.skin.vertices[0], [0.8, 0.7, 0])
         bent = bend(posed, posed)
         np.testing.assert_allclose(bent[:, 2], [np.sqrt(3) / 4, -np.sqrt(3) / 4])
+
+    def test_opposite_leg_weights(self):
+        weights = dict(self.skin.weights, RightFoot=np.zeros(2), LeftLeg=np.array([0, 1.0]))
+        result = compare(self.skin, Skin(self.skin.vertices, self.skin.joints, weights))
+        self.assertEqual(result["opposite_leg_vertices"], 1)
+        self.assertEqual(compare(self.skin, self.skin)["opposite_leg_vertices"], 0)
+
+    def test_local_reference_uses_bind_pose_and_units(self):
+        joints = self.skin.joints
+        for name, y in zip(("Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"), (1, 1.1, 1.2, 1.3, 1.5, 1.6)):
+            joints[name] = np.array([0, y, 0])
+        for side, x in (("Left", 0.1), ("Right", -0.1)):
+            joints[side + "Shoulder"] = np.array([x, 1.5, 0])
+            joints[side + "UpLeg"] = np.array([x, 1, 0])
+            joints[side + "ToeBase"] = np.array([x, 0, 0.1])
+        points = np.array(list(joints.values()))
+        weights = dict(zip(joints, np.eye(len(joints))))
+        skin = Skin(points * 100, {k: v * 100 for k, v in joints.items()}, weights)
+        faces = np.array([[0, i, i + 1] for i in range(1, len(points) - 1)])
+        uv = np.linspace(0.1, 0.9, 2 * len(points)).reshape(-1, 2)[faces.ravel()]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "any_name.glb"
+            export_reference(path, skin, faces, uv, Image.new("RGB", (4, 4), "red"))
+            gltf = GLTF2.load_binary(str(path))
+            for i in gltf.skins[0].joints:
+                node = gltf.nodes[i]
+                node.name = f"mixamorig:{node.name}_{i}"
+                node.translation = [0, 0, 0]
+            gltf.save_binary(str(path))
+            ref, triangles, coords, image, _ = load_character(path, 0.01)
+            np.testing.assert_allclose(ref.vertices, points, atol=1e-6)
+            np.testing.assert_array_equal(triangles, faces)
+            np.testing.assert_allclose(coords, uv, atol=1e-6)
+            self.assertEqual(image.getpixel((0, 0)), (255, 0, 0))
+            for name in joints:
+                np.testing.assert_allclose(ref.joints[name], joints[name], atol=1e-6)
+                np.testing.assert_allclose(ref.weights[name], weights[name])
+            a_pose = t_pose(ref, arm_drop_deg=45)
+            arm = a_pose.joints["LeftHand"] - a_pose.joints["LeftArm"]
+            self.assertAlmostEqual(arm[0], -arm[1])
+            self.assertLess(arm[1], 0)
 
     def test_vertex_reordering_and_seams(self):
         order = [1, 0, 1]

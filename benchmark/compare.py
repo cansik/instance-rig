@@ -11,8 +11,8 @@ import numpy as np
 import open3d as o3d
 from visiongraph_bodypix import BodyPixBackend
 
+from benchmark import references, rocketbox
 from benchmark.metrics import Skin, compare, read_glb
-from benchmark.rocketbox import CHARACTERS, REVISION, prepare
 from instancerig import _gltf
 from instancerig.InstanceRig import InstanceRig
 
@@ -55,7 +55,8 @@ def evaluate(rigger: InstanceRig, path: Path, reference: Skin, runs: int, output
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Rig and score the four Rocketbox characters in A- and T-pose.")
+    parser = argparse.ArgumentParser(description="Rig and score reference characters in A- and T-pose.")
+    parser.add_argument("--references", type=Path, help="Use local rigged GLBs instead of the Rocketbox baseline")
     parser.add_argument("--runs", type=int, default=3, help="Measured runs per input after warm-up")
     parser.add_argument("--backend", choices=["onnx", "coreml"], help="Default matches instance-rig")
     parser.add_argument("--t-pose", action="store_true", help="Score corrected exports against a canonical T-pose")
@@ -66,8 +67,22 @@ def main():
 
     if args.output is None:
         args.output = Path(".benchmark/t-pose" if args.t_pose else ".benchmark/results")
+        if args.references:
+            args.output = args.output / args.references.resolve().name
     args.output.mkdir(parents=True, exist_ok=True)
-    cases = [case for name in CHARACTERS for case in prepare(Path(".benchmark"), name)]
+    if args.references:
+        characters = sorted(args.references.glob("*.glb"))
+        if not characters:
+            parser.error(f"No reference GLBs in {args.references}")
+        if args.references.resolve() == args.output.resolve():
+            parser.error("Use a separate output directory for generated models")
+        manifest = args.references / "manifest.json"
+        settings = json.loads(manifest.read_text()) if manifest.exists() else {}
+        missing = settings.keys() - {p.stem for p in characters}
+        if missing:
+            parser.error(f"Missing reference GLBs: {sorted(missing)}")
+    else:
+        characters = list(rocketbox.CHARACTERS)
     rigger = InstanceRig()
     rigger.t_pose = args.t_pose
     rigger.export_method = partial(_gltf.export, as_glb=True)
@@ -75,15 +90,33 @@ def main():
         rigger.body_pix.backend = BodyPixBackend(args.backend)
     results = {}
     report = {
-        "rocketbox_revision": REVISION,
         "platform": platform.platform(),
         "python": platform.python_version(),
         "runs": args.runs,
         "t_pose": args.t_pose,
         "cases": results,
     }
+    if args.references:
+        report["sources"] = {}
+    else:
+        report["rocketbox_revision"] = rocketbox.REVISION
+
+    def inputs():
+        for character in characters:
+            if not args.references:
+                yield from rocketbox.prepare(Path(".benchmark"), character)
+                continue
+            name = character.stem
+            try:
+                scale = settings.get(name, {}).get("scale", 1.0)
+                yield from references.prepare(character, scale, args.output, report["sources"], args.t_pose)
+            except Exception as error:
+                for pose in ("A", "T"):
+                    results.setdefault(f"{name}/{pose}", {"error": f"{type(error).__name__}: {error}"})
+                print(name, error)
+
     try:
-        for path, reference in cases:
+        for path, reference in inputs():
             name = f"{path.parent.name}/{path.stem.upper()}"
             output = args.output / f"{path.parent.name}_{path.stem}.glb"
             try:
@@ -107,6 +140,7 @@ def main():
     finally:
         rigger.body_pix.release()
 
+    expected = 2 * len(characters)
     valid = [case for case in results.values() if "error" not in case]
     if valid:
         report["mean"] = {
@@ -130,13 +164,13 @@ def main():
         report["median_ms"], report["p95_ms"] = np.percentile(totals, [50, 95]).tolist()
         textured = sum(case["base_color_texture"] for case in valid)
         print(
-            f"{len(valid)}/{len(cases)} cases, {textured} textured GLBs, "
+            f"{len(valid)}/{expected} cases, {textured} textured GLBs, "
             f"median {report['median_ms']:.1f} ms, p95 {report['p95_ms']:.1f} ms"
         )
     target = args.output / "report.json"
     target.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print(target)
-    if len(valid) != len(cases):
+    if len(valid) != expected:
         raise SystemExit(1)
 
 

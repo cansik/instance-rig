@@ -1,11 +1,11 @@
 from pathlib import Path
 
 import numpy as np
-import open3d as o3d
 import ufbx
 from PIL import Image
 from visiongraph.util.NetworkUtils import prepare_data_file
 
+from benchmark.inputs import write_inputs
 from benchmark.metrics import Skin, t_pose
 
 # Microsoft Rocketbox, MIT license. The texture IDs differ from the avatar IDs.
@@ -84,21 +84,4 @@ def prepare(directory: Path, name: str):
     for i, part in enumerate(("body", "head", "opacity")):
         with Image.open(source / f"{CHARACTERS[name]}_{part}_color.tga") as texture:
             atlas.paste(texture.convert("RGB").resize((1024, 1024)), (i * 1024, 0))
-    atlas.save(folder / "texture.png")
-    (folder / "person.mtl").write_text("newmtl person\nKd 1 1 1\nmap_Kd texture.png\n")
-
-    # Only the textured geometry is passed to the rigger.
-    for pose, reference in (("a", skin), ("t", t_pose(skin))):
-        path = folder / f"{pose}.obj"
-        mesh = o3d.geometry.TriangleMesh(
-            o3d.utility.Vector3dVector(reference.vertices), o3d.utility.Vector3iVector(faces)
-        )
-        mesh.compute_vertex_normals()
-        with path.open("w") as file:
-            file.write("mtllib person.mtl\nusemtl person\n")
-            np.savetxt(file, reference.vertices, fmt="v %.9f %.9f %.9f")
-            np.savetxt(file, np.asarray(mesh.vertex_normals), fmt="vn %.8f %.8f %.8f")
-            np.savetxt(file, uv, fmt="vt %.8f %.8f")
-            indices = np.column_stack((faces.ravel() + 1, np.arange(1, len(uv) + 1), faces.ravel() + 1))
-            np.savetxt(file, indices.reshape(-1, 9), fmt="f %d/%d/%d %d/%d/%d %d/%d/%d")
-        yield path, reference
+    yield from write_inputs(folder, (("a", skin), ("t", t_pose(skin))), faces, uv, atlas)
