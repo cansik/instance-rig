@@ -87,6 +87,30 @@ class BodyPixDetectorTest(TestCase):
         np.testing.assert_array_equal(ids[:, 0], [0, 1])
         np.testing.assert_allclose(weights[:, 0], 1)
 
+    def test_part_map_keeps_mask_holes_and_includes_rectangle_edge(self):
+        parts = np.full((8, 10), pa.TorsoFront, dtype=np.uint8)
+        parts[2, 3] = pa.TorsoBack
+        parts[3, 4] = pa.LeftHand
+        mask = np.ones_like(parts, dtype=bool)
+        mask[1, 1] = False
+        expected = parts.copy()
+        expected[:5] = pa.Spine3
+        expected[1, 1] = pa.TorsoFront
+        expected[3, 4] = pa.LeftHand
+        InstanceRig()._create_additional_map(parts, mask, pa.Spine3, (pa.TorsoFront, pa.TorsoBack), max_y=0.5)
+        np.testing.assert_array_equal(parts, expected)
+
+    def test_distant_influences_keep_nearby_weights_and_fallback(self):
+        rigger = InstanceRig()
+        rigger._mesh = SimpleNamespace(triangles=np.empty((0, 3), dtype=int))
+        joints = [Joint("left", np.array([0, 0, 0])), Joint("right", np.array([1, 0, 0]))]
+        vertices = np.array([[0, 0, 0], [0.95, 0, 0], [0.9, 0, 0], [0.5, 1, 0], [0.99, 0, 0]])
+        ids = np.array([[0, 0], [0, 1], [0, 0], [0, 1], [0, 0]], dtype=np.uint8)
+        weights = np.array([[1, 0], [0.3, 0.7], [1, 0], [0.5, 0.5], [0, 0]])
+        rigger._repair_distant_weights(joints, vertices, ids, weights)
+        np.testing.assert_array_equal(ids, [[0, 0], [0, 1], [1, 0], [0, 1], [1, 0]])
+        np.testing.assert_allclose(weights, [[1, 0], [0, 1], [1, 0], [0.5, 0.5], [1, 0]])
+
     def test_occluded_vertices_use_connected_neighbors(self):
         rigger = InstanceRig()
         # Two vertices share a pixel. Only one touches the back triangle.

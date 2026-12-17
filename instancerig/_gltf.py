@@ -191,7 +191,7 @@ def _append_texture(sequence: GLTFMeshSequence, texture: np.ndarray):
     view = pygltflib.BufferView(buffer=0, byteOffset=len(sequence.data), byteLength=png.nbytes)
     gltf.images.append(pygltflib.Image(bufferView=len(gltf.bufferViews), mimeType="image/png"))
     gltf.bufferViews.append(view)
-    sequence.data.extend(png.tobytes())
+    sequence.data.extend(memoryview(png))
     sequence.data.extend(bytes(-len(sequence.data) % 4))
     gltf.textures.append(pygltflib.Texture(source=len(gltf.images) - 1))
     return pygltflib.TextureInfo(index=len(gltf.textures) - 1)
@@ -204,15 +204,15 @@ def _add_vector_data(
     type: int = pygltflib.VEC3,
     target: Optional[int] = pygltflib.ARRAY_BUFFER,
 ):
-    array_blob = array.tobytes()
+    array_blob = memoryview(np.ascontiguousarray(array)).cast("B")
     sequence.gltf.accessors.append(
         pygltflib.Accessor(
             bufferView=len(sequence.gltf.bufferViews),
             componentType=component_type,
             count=len(array),
             type=str(type),
-            max=array.max(axis=0).tolist(),
-            min=array.min(axis=0).tolist(),
+            max=[column.max().item() for column in array.T],
+            min=[column.min().item() for column in array.T],
         )
     )
     sequence.gltf.bufferViews.append(

@@ -1,4 +1,5 @@
 import argparse
+import cProfile
 import json
 import platform
 from functools import partial
@@ -63,6 +64,7 @@ def main():
     parser.add_argument(
         "--multi-material", action="store_true", help="Keep separate base color textures and UVs in the inputs"
     )
+    parser.add_argument("--profile", action="store_true", help="Save a separate cProfile run per input as a .prof file")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.runs < 1:
@@ -133,6 +135,12 @@ def main():
                     print(f"BodyPix {rigger.body_pix.backend.value}, warm-up {report['warmup_ms']:.0f} ms")
                     header = "Character / pose      Joints mm   Weight L1   Bend mm   Local mm   Median ms"
                     print(header + ("   Pose mm   Arm deg   Leg deg" if args.t_pose else ""))
+                if args.profile:
+                    # Profile separately from the timed samples. Attribute native calls to
+                    # their Python callers to keep the call tree intact on Python 3.13.
+                    with cProfile.Profile(builtins=False) as profile:
+                        timed_run(rigger, path, output)
+                    profile.dump_stats(str(output.with_suffix(".prof")))
                 case = evaluate(rigger, path, reference, args.runs, output)
                 results[name] = case
                 row = (

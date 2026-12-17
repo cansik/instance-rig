@@ -280,8 +280,12 @@ class InstanceRig:
             cv2.destroyAllWindows()
 
         # Extend the nearest reliable part label to the silhouette.
-        nearest = distance_transform_edt(~body_part_mask, return_distances=False, return_indices=True)
-        body_part_map = body_part_map[tuple(nearest)]
+        px, py = pixels.T
+        labels = body_part_map[py, px]
+        outside = ~body_part_mask[py, px]
+        if outside.any():
+            nearest = distance_transform_edt(~body_part_mask, return_distances=False, return_indices=True)
+            labels[outside] = body_part_map[tuple(nearest[:, py[outside], px[outside]])]
 
         # Map part IDs in the same joint order as the exporter.
         joints = list(root_joint)
@@ -291,7 +295,7 @@ class InstanceRig:
                 part_to_joint[list(joint.body_parts)] = i
         joint_ids = np.zeros((len(vertices), 4), dtype=np.uint8)
         weights = np.zeros((len(vertices), 4))
-        joint_ids[:, 0] = part_to_joint[body_part_map[pixels[:, 1], pixels[:, 0]]]
+        joint_ids[:, 0] = part_to_joint[labels]
         weights[:, 0] = 1.0
 
         self._repair_distant_weights(joints, vertices, joint_ids, weights)
@@ -373,9 +377,16 @@ class InstanceRig:
         rows, columns = np.nonzero(weights)
         assigned = ids[rows, columns]
         distance = np.linalg.norm(vertices[rows] - centers[assigned], axis=1) - radii[assigned]
-        nearest, fallback = cKDTree(starts).query(vertices)
-        distant = distance > nearest[rows] + 0.1 * np.ptp(vertices[:, 1])
-        if not distant.any():
+        # The nearest joint distance is nonnegative. Only influences outside
+        # the clothing margin can fail the distance test.
+        margin = 0.1 * np.ptp(vertices[:, 1])
+        candidates = np.flatnonzero(distance > margin)
+        if not len(candidates):
+            return
+        tree = cKDTree(starts)
+        nearest, _ = tree.query(vertices[rows[candidates]])
+        distant = candidates[distance[candidates] > nearest + margin]
+        if not len(distant):
             return
 
         weights[rows[distant], columns[distant]] = 0
@@ -388,7 +399,8 @@ class InstanceRig:
 
         # Inherit from the closest valid vertex along triangle edges. Disconnected
         # pieces without any valid labels fall back to their nearest joint.
-        ids[missing, 0] = fallback[missing]
+        _, fallback = tree.query(vertices[missing])
+        ids[missing, 0] = fallback
         weights[missing, 0] = 1
         triangles = np.asarray(self._mesh.triangles)
         triangles = triangles[missing[triangles].any(axis=1)]
@@ -416,26 +428,14 @@ class InstanceRig:
         min_y: float = 0,
         max_y: float = 1,
     ):
-        # extract body part maps
-        body_parts_ids = np.array(body_parts)
-
-        masked_body_part_map = body_part_map.copy()
-        masked_body_part_map[body_part_mask == 0] = pa.NoMapping
-        joint_map_condition = np.any(masked_body_part_map[:, :, np.newaxis] == body_parts_ids, axis=2)
-        if not joint_map_condition.any():
+        joint_map = np.zeros(body_part_map.shape, dtype=np.uint8)
+        for part in body_parts:
+            joint_map |= body_part_map == part
+        joint_map &= body_part_mask
+        if not joint_map.any():
             return
 
-        joint_map = np.zeros(shape=body_part_map.shape, dtype=np.uint8)
-        joint_map[joint_map_condition] = 255
-
-        # extract location of contour
-        (
-            mask,
-            ys,
-            ye,
-            xs,
-            xe,
-        ) = _vision.extract_largest_roi(joint_map, black_bg=True)
+        _, ys, ye, xs, xe = _vision.extract_largest_roi(joint_map, black_bg=True)
 
         # create size
         w = xe - xs
@@ -447,15 +447,9 @@ class InstanceRig:
         x_br = xs + int(round(w * max_x))
         y_br = ys + int(round(h * max_y))
 
-        # draw rectangle (with regards to min and max)
-        new_part_map = np.zeros(shape=body_part_map.shape, dtype=np.uint8)
-        cv2.rectangle(new_part_map, (x_tl, y_tl), (x_br, y_br), color=new_map_id, thickness=-1)
-
-        # mask rectangle with original contour
-        new_part_map = cv2.bitwise_and(new_part_map, new_part_map, mask=joint_map)
-
-        # draw masked rectangle onto body_part_map
-        body_part_map[new_part_map > 0] = new_map_id
+        # Include the last pixel on each axis, as in a filled OpenCV rectangle.
+        region = np.s_[y_tl : y_br + 1, x_tl : x_br + 1]
+        np.copyto(body_part_map[region], new_map_id, where=joint_map[region] != 0)
 
     @staticmethod
     @jit(nopython=True)

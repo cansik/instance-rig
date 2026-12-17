@@ -11,7 +11,8 @@ from instancerig.model.Joint import Joint
 
 def front_projection(vertices: np.ndarray, width: int, height: int):
     # Muke centers the mesh, scales its largest extent to one and uses a 1.1 wide orthographic view.
-    low, high = vertices.min(axis=0), vertices.max(axis=0)
+    low = np.array([axis.min() for axis in vertices.T])
+    high = np.array([axis.max() for axis in vertices.T])
     extent = (high - low).max()
     if extent == 0:
         raise ValueError("Cannot project a mesh with zero extent.")
@@ -60,7 +61,7 @@ def refine_landmarks(vertices: np.ndarray, keypoints: dict[int, KeyPoint3], pose
         # Use the inner edge of the upper arm to locate the shoulder socket. Ignore
         # isolated pixels and keep the landmark if the segment is too far away.
         arm = ((parts == arm_part) | (parts == arm_part + 1)) & (pose.mask == 255)
-        columns = np.nonzero(arm)[1]
+        columns = np.flatnonzero(arm) % width
         if columns.size:
             edge = np.percentile(columns, 5 if shoulder[0] > center[0] else 95)
             socket = center[0] + (edge - width / 2) / scale[0]
@@ -121,7 +122,11 @@ def center_depths(mesh: o3d.geometry.TriangleMesh, joints: list[Joint]):
     rays[1, :, :, 5] = -1
 
     scene = o3d.t.geometry.RaycastingScene()
-    scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    # Ray casting only needs positions and indices. Skip normals, colors and UVs.
+    scene.add_triangles(
+        o3d.core.Tensor.from_numpy(np.asarray(mesh.vertices, dtype=np.float32)),
+        o3d.core.Tensor.from_numpy(np.asarray(mesh.triangles, dtype=np.uint32)),
+    )
     hits = scene.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy()
     back, front = rays[..., 2] + hits * rays[..., 5]
     # Keep the initial estimate for holes, open surfaces or grazing rays.
