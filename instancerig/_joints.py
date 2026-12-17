@@ -44,6 +44,14 @@ def refine_landmarks(vertices: np.ndarray, keypoints: dict[int, KeyPoint3], pose
         point[:2] = center + (np.array([landmark.x, landmark.y]) - 0.5) * [width, height] / scale
         points[index] = point
 
+    # A skirt or tall boots can confuse the detector at the knees. Trust
+    # the side order only when the hips and ankles agree on it.
+    hips = points[pm.LeftHip][0] - points[pm.RightHip][0]
+    ankles = points[pm.LeftAnkle][0] - points[pm.RightAnkle][0]
+    knees = points[pm.LeftKnee][0] - points[pm.RightKnee][0]
+    if hips * ankles > 0 and hips * knees < 0:
+        points[pm.LeftKnee], points[pm.RightKnee] = points[pm.RightKnee], points[pm.LeftKnee]
+
     parts = pose.body_parts_map
     for side, arm_part in enumerate((pa.LeftUpperArmFront, pa.RightUpperArmFront)):
         shoulder, elbow, wrist = (points[i + side] for i in (pm.LeftShoulder, pm.LeftElbow, pm.LeftWrist))

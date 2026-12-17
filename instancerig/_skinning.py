@@ -31,6 +31,91 @@ def _blend_neck(joints: list[Joint], vertices: np.ndarray, weights: np.ndarray):
     weights[:, neck] = upper - weights[:, head]
 
 
+def _blend_layers(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray, weights: np.ndarray, height: float):
+    # Disconnected layers have different edge lengths. Blend across the
+    # same physical distances on the torso and the clothing over it.
+    indices = {joint.name: i for i, joint in enumerate(joints)}
+    names = ("Hips", "Spine", "Spine1", "Spine2")
+    if not all(name in indices for name in names):
+        return
+    spine = [indices[name] for name in names]
+    levels = np.array([joints[i].world_position[1] for i in spine])
+    if np.any(np.diff(levels) <= 0):
+        return
+
+    # Only switch to a shared weight field when multiple disconnected
+    # surfaces span the waist and chest. Ignore isolated trim and buttons.
+    a = triangles.ravel()
+    b = np.roll(triangles, 1, axis=1).ravel()
+    graph = csr_matrix((np.ones(len(a), dtype=bool), (a, b)), shape=(len(vertices), len(vertices)))
+    count, component = connected_components(graph, directed=False)
+    center = joints[spine[0]].world_position[0]
+    bottom = np.full(count, np.inf)
+    np.minimum.at(bottom, component, vertices[:, 1])
+    layers = bottom < levels[1]
+    layers &= np.bincount(component, weights=vertices[:, 1] > levels[-1]) > 0
+    layers &= np.bincount(component, weights=vertices[:, 0] < center) > 0
+    layers &= np.bincount(component, weights=vertices[:, 0] > center) > 0
+    if layers.sum() < 2:
+        return
+
+    # The second lowest hem is where at least two surfaces overlap.
+    # Fade out just below it, leaving the uncovered legs alone.
+    hem = np.partition(bottom[layers], 1)[1]
+    overlap = np.clip(1 + (vertices[:, 1] - hem) / (0.025 * height), 0, 1)
+    total = weights[:, spine].sum(axis=1)
+    rows = np.flatnonzero((total > 0) & (overlap > 0))
+    y = vertices[rows, 1]
+    # Start the transition just below the hips so the waist can flex
+    # without a sharp crease where the jacket meets the trousers.
+    base = levels[0] - (levels[1] - levels[0])
+    remaining = total[rows] * overlap[rows]
+    weights[np.ix_(rows, spine)] *= 1 - overlap[rows, None]
+    for joint, level in zip(spine[:-1], levels[1:]):
+        fraction = np.clip((y - base) / (level - base), 0, 1)
+        upper = remaining * fraction
+        weights[rows, joint] += remaining - upper
+        remaining = upper
+    weights[rows, spine[-1]] += remaining
+
+    for side in ("Left", "Right"):
+        if side + "Shoulder" not in indices or side + "Arm" not in indices:
+            continue
+        cols = [spine[-1], indices[side + "Shoulder"], indices[side + "Arm"]]
+        shoulder, arm = (joints[i].world_position for i in cols[1:])
+        direction = np.sign(arm[0] - shoulder[0])
+        if not direction:
+            continue
+        # Fade to the existing sleeve weights outside the shoulder socket.
+        distance = np.linalg.norm(vertices - arm, axis=1) / height
+        rows = np.flatnonzero(distance < 0.11)
+        x = vertices[rows, 0]
+        upper = np.clip(0.5 + direction * (x - arm[0]) / (0.09 * height), 0, 1)
+        collar = np.clip(0.5 + direction * (x - shoulder[0]) / (0.09 * height), 0, 1)
+        target = np.column_stack(((1 - upper) * (1 - collar), (1 - upper) * collar, upper))
+        original = weights[np.ix_(rows, cols)]
+        blend = np.clip((0.11 - distance[rows]) / 0.045, 0, 1)
+        target *= original.sum(axis=1, keepdims=True)
+        weights[np.ix_(rows, cols)] = original + blend[:, None] * (target - original)
+
+    # Blend the waistband into the thighs before separating the legs.
+    if "LeftUpLeg" in indices and "RightUpLeg" in indices:
+        cols = [indices["LeftUpLeg"], indices["RightUpLeg"]]
+        below = (levels[0] - vertices[:, 1]) / height
+        rows = np.flatnonzero((below > -0.02) & (below < 0.14))
+        thighs = weights[np.ix_(rows, cols)]
+        mass = thighs.sum(axis=1)
+        total = weights[rows, spine[0]] + mass
+        fraction = np.clip(0.5 + (below[rows] - 0.04) / 0.09, 0, 1)
+        blend = np.clip((0.14 - below[rows]) / 0.065, 0, 1)
+        blend *= overlap[rows]
+        target = (1 - blend) * mass + blend * total * fraction
+        share = np.divide(thighs[:, 0], mass, out=(vertices[rows, 0] > center).astype(float), where=mass > 0)
+        weights[rows, spine[0]] = np.maximum(total - target, 0)
+        weights[rows, cols[0]] = target * share
+        weights[rows, cols[1]] = target * (1 - share)
+
+
 def _blend_limbs(joints: list[Joint], vertices: np.ndarray, weights: np.ndarray, height: float):
     indices = {joint: i for i, joint in enumerate(joints)}
     # Width and center of the blend as fractions of height. Elbows and knees
@@ -67,11 +152,18 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
     if not all(side + part in indices for side in ("Left", "Right") for part in parts):
         return
     left, right = ([indices[side + part] for part in parts] for side in ("Left", "Right"))
-    origin = joints[right[0]].world_position
-    axis = joints[left[0]].world_position - origin
-    if not axis.any():
+
+    # Track the center of each leg at the vertex height. A tilted pelvis
+    # shouldn't move the dividing line sideways at the feet.
+    def center(chain):
+        foot, knee, hip = (joints[i].world_position for i in chain[2::-1])
+        return np.interp(vertices[:, 1], [foot[1], knee[1], hip[1]], [foot[0], knee[0], hip[0]])
+
+    origin = center(right)
+    width = center(left) - origin
+    if not width.any():
         return
-    position = (vertices - origin) @ axis / (axis @ axis)
+    position = np.divide(vertices[:, 0] - origin, width, out=np.full(len(vertices), 0.5), where=width != 0)
     total = weights[:, left] + weights[:, right]
     leg = total.sum(axis=1)
     share = np.divide(weights[:, left].sum(axis=1), leg, out=np.zeros_like(leg), where=leg > 0)
@@ -82,27 +174,24 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
     if not len(a):
         return
 
-    # Correct stray labels on each separate trouser leg by majority vote.
+    # Separate soles, boots and trouser legs can have entire patches
+    # mislabeled. Prefer geometry where the component belongs to one side.
     hips, knees = [(joints[i].world_position[1] + joints[j].world_position[1]) / 2 for i, j in zip(left[:2], right[:2])]
     shape = (len(vertices), len(vertices))
     fixed = np.zeros(len(vertices), dtype=bool)
-    # Try mid-thigh first, then lower cuts down to the knee if clothing joins the legs.
-    for level in (0.5, 0.2, 0.0):
+    # Cut progressively lower if a skirt or the crotch still connects the thighs.
+    for level in (0.8, 0.5, 0.2, 0.0):
         lower = vertices[:, 1] < knees + level * (hips - knees)
         if not np.any(lower & ~fixed & (leg > 0)):
             break
         cut = lower[a] & lower[b]
         graph = csr_matrix((np.ones(cut.sum()), (a[cut], b[cut])), shape=shape)
         _, component = connected_components(graph, directed=False)
-        votes = np.bincount(component, weights=leg * share)
-        mass = np.bincount(component, weights=leg)
-        # Require 90% agreement and keep a surface spanning both hips free to blend.
-        spans = (np.bincount(component, weights=position <= 0) > 0) & (
-            np.bincount(component, weights=position >= 1) > 0
-        )
-        confident = (votes > 0.9 * mass) | (votes < 0.1 * mass)
-        separate = lower & ~fixed & (confident & ~spans)[component]
-        share[separate] = (votes > 0.5 * mass)[component[separate]]
+        # Leave surfaces that reach both legs free to blend at the hem.
+        reaches_left = np.bincount(component, weights=position >= 0.75) > 0
+        reaches_right = np.bincount(component, weights=position <= 0.25) > 0
+        separate = lower & ~fixed & (reaches_left ^ reaches_right)[component]
+        share[separate] = reaches_left[component[separate]]
         fixed |= separate
 
     # A skirt or crotch spans both thighs. Blend only the left/right share
@@ -113,7 +202,11 @@ def _blend_legs(joints: list[Joint], vertices: np.ndarray, triangles: np.ndarray
     adjacent = shared[a] | shared[b]
     shared[a[adjacent]] = shared[b[adjacent]] = True
     shared &= ~fixed
-    share[shared] = np.clip(position[shared], 0, 1)
+    # Use the pelvis axis on continuous fabric, even when the knees splay.
+    hip = joints[right[0]].world_position
+    axis = joints[left[0]].world_position - hip
+    if axis.any():
+        share[shared] = np.clip((vertices[shared] - hip) @ axis / (axis @ axis), 0, 1)
 
     lengths = np.linalg.norm(vertices[a] - vertices[b], axis=1)
     graph = csr_matrix((1 / np.maximum(lengths, 1e-10), (a, b)), shape=shape)
@@ -181,6 +274,7 @@ def refine_weights(
     _blend_neck(joints, vertices, dense)
     triangles = index[triangles]
     _smooth(joints, vertices, triangles, dense, height)
+    _blend_layers(joints, vertices, triangles, dense, height)
     _blend_legs(joints, vertices, triangles, dense)
     # Shape the hinge transitions last so smoothing doesn't widen them.
     _blend_limbs(joints, vertices, dense, height)

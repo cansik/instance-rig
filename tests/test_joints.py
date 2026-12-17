@@ -6,6 +6,7 @@ import open3d as o3d
 
 from instancerig import _joints
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa
+from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
 from instancerig.InstanceRig import InstanceRig
 from instancerig._pose_correction import TPoseConverter
 from instancerig.model.Joint import Joint
@@ -39,11 +40,13 @@ class JointEstimationTest(TestCase):
         _joints._balance_limb(start, middle, start, 0.5)
         np.testing.assert_allclose(middle, [1, 0.1, 0.2])
 
-    def _make_skeleton(self):
+    def _make_skeleton(self, swapped=()):
         xy = [(0, 1.8)] * 5
         for x, y in [(0.15, 1.6), (0.45, 1.6), (0.75, 1.6), (0.1, 1), (0.1, 0.5), (0.1, 0.1)]:
             xy.extend([(x, y), (-x, y)])
         landmarks = [SimpleNamespace(x=0.5 + x / 2.2, y=0.5 - (y - 1) / 2.2) for x, y in xy]
+        for left in swapped:
+            landmarks[left], landmarks[left + 1] = landmarks[left + 1], landmarks[left]
         parts = np.zeros((220, 220), dtype=np.uint8)
         parts[40:60, 130:150] = pa.LeftUpperArmFront
         parts[40:60, :10] = pa.RightUpperArmFront  # Too far from the detected shoulder.
@@ -54,6 +57,13 @@ class JointEstimationTest(TestCase):
         mesh = o3d.geometry.TriangleMesh.create_box(2, 2, 0.2).translate([-1, 0, -0.1])
         root = rigger._interpolate_joints(mesh, points)
         return root, points
+
+    def test_swapped_knees_need_agreement_at_hips_and_ankles(self):
+        for swapped, sign in [((pm.LeftKnee,), 1), ((pm.LeftKnee, pm.LeftAnkle), -1)]:
+            root, _ = self._make_skeleton(swapped)
+            positions = {joint.name: joint.world_position for joint in root}
+            self.assertGreater(positions["LeftLeg"][0] * sign, 0)
+            self.assertLess(positions["RightLeg"][0] * sign, 0)
 
     def test_landmarks_follow_front_projection(self):
         root, points = self._make_skeleton()

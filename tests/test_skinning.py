@@ -87,6 +87,49 @@ class SkinningTest(TestCase):
         np.testing.assert_array_equal(weights[12:, 6], 1)
         np.testing.assert_array_equal(weights.sum(axis=1), 1)
 
+    def test_disconnected_boot_can_be_entirely_mislabeled(self):
+        # Translate the figure off the origin. The boots are separate from the shins.
+        joints = self.leg_joints()
+        for joint in joints[1:]:
+            joint.world_position = joint.world_position + [3, 0, 0]
+        vertices = np.array([[x, y, z] for x in (4, 2) for y, z in ((0, 0), (0, 0.1), (0.4, 0))])
+        triangles = np.array([[0, 1, 2], [3, 4, 5]])
+        weights = np.zeros((6, 9))
+        weights[:3, 7:9] = [0.8, 0.2]
+        weights[3:, 3:5] = [0.7, 0.3]
+        _skinning._blend_legs(joints, vertices, triangles, weights)
+        np.testing.assert_allclose(weights[:3, 3:5], [[0.8, 0.2]] * 3)
+        np.testing.assert_allclose(weights[3:, 7:9], [[0.7, 0.3]] * 3)
+        np.testing.assert_allclose(weights.sum(axis=1), 1)
+
+    def test_layered_torso_has_matching_transitions(self):
+        joints = [
+            Joint(name, np.array([0, y, 0]))
+            for name, y in zip(("Hips", "Spine", "Spine1", "Spine2"), (1, 1.1, 1.2, 1.3))
+        ]
+        vertices = np.array([[x, y, z] for z in (0.1, 0.12) for x, y in ((-0.1, 1), (0.1, 1.4), (0, 1.25))])
+        triangles = np.array([[0, 1, 2], [3, 4, 5]])
+        weights = np.eye(4)[[0, 3, 2, 0, 3, 3]]
+        single = weights[:3].copy()
+        _skinning._blend_layers(joints, vertices[:3], triangles[:1], single, 2)
+        np.testing.assert_array_equal(single, weights[:3])
+        _skinning._blend_layers(joints, vertices, triangles, weights, 2)
+        np.testing.assert_allclose(weights[:3], weights[3:])
+        np.testing.assert_allclose(weights.sum(axis=1), 1)
+        self.assertTrue(0 < weights[2, 3] < 1)
+
+    def test_jacket_does_not_change_weights_below_the_hem(self):
+        joints = self.leg_joints()
+        joints[0].world_position = np.array([0, 2, 0])
+        for name, y in zip(("Spine", "Spine1", "Spine2"), (2.2, 2.4, 2.6)):
+            joints.append(Joint(name, np.array([0, y, 0])))
+        vertices = np.array([[-1, 1.8, 0], [1, 2.7, 0], [0, 2.3, 0], [-1, 2, 0.1], [1, 2.7, 0.1], [0, 2.3, 0.1]])
+        weights = np.eye(len(joints))[[5, 11, 9, 0, 11, 10]]
+        _skinning._blend_layers(joints, vertices, np.array([[0, 1, 2], [3, 4, 5]]), weights, 4)
+        self.assertEqual(weights[0, 5], 1)
+        np.testing.assert_allclose(weights[2], weights[5])
+        np.testing.assert_allclose(weights.sum(axis=1), 1)
+
     def test_shared_hem_blends_without_moving_the_shins(self):
         vertices = np.array([[x, y, 0] for y in (1.3, 1.0) for x in (-1, 0, 1)] + [[-1, 0.5, 0], [1, 0.5, 0]])
         triangles = np.array([[0, 1, 3], [3, 1, 4], [1, 2, 5], [1, 5, 4], [0, 3, 6], [2, 5, 7]])
