@@ -65,7 +65,9 @@ class BodyPixDetector(BaseDetector):
             results = self.bodypix_model.process(image)
 
         if not results:
-            raise RuntimeError("BodyPix could not detect a person in the rendered mesh.")
+            raise RuntimeError(
+                "BodyPix could not detect a person. Check the texture and use a full-body A- or T-pose with +Y up and +Z forward."
+            )
 
         pose = results[0]
         if self.result is None:

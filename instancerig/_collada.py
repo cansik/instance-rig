@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 import open3d as o3d
 from collada import Collada, geometry, material, scene, source
@@ -6,7 +8,7 @@ from instancerig.model.Rig import Rig
 
 
 def export(output_path: str, mesh: o3d.geometry.TriangleMesh, rig: Rig):
-    print("Warning: Collada export is not fully implemented!")
+    logging.warning("Collada export is experimental and only includes the mesh. Use GLB or glTF for a skinned rig.")
 
     mesh = triangle_mesh_to_collada("Human", mesh, rig)
     mesh.write(output_path)

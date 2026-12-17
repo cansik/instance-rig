@@ -2,7 +2,6 @@ import argparse
 import cProfile
 import json
 import platform
-from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from time import perf_counter
@@ -14,7 +13,6 @@ from visiongraph_bodypix import BodyPixBackend
 
 from benchmark import references, rocketbox
 from benchmark.metrics import Skin, compare, read_glb
-from instancerig import _gltf
 from instancerig.InstanceRig import InstanceRig
 
 
@@ -92,7 +90,6 @@ def main():
         characters = list(rocketbox.CHARACTERS)
     rigger = InstanceRig()
     rigger.t_pose = args.t_pose
-    rigger.export_method = partial(_gltf.export, as_glb=True)
     if args.backend:
         rigger.body_pix.backend = BodyPixBackend(args.backend)
     results = {}

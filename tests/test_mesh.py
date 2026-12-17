@@ -12,6 +12,7 @@ from pygltflib import GLTF2
 from benchmark.metrics import read_glb
 from instancerig import _gltf, _mesh
 from instancerig.InstanceRig import InstanceRig
+from instancerig.__main__ import parse_arguments
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
@@ -20,6 +21,29 @@ class MeshTest(TestCase):
     def setUp(self):
         self.root = Joint("Hips")
         self.root.add_child(Joint("Spine", np.array([0, 1, 0])))
+
+    def test_cli_and_api_pose_defaults(self):
+        rigger = InstanceRig()
+        self.assertTrue(rigger.t_pose)
+        for args, expected in [([], True), (["--keep-pose"], False)]:
+            with patch("sys.argv", ["instance-rig", "person.obj", *args]):
+                rigger.configurate(parse_arguments())
+            self.assertEqual(rigger.t_pose, expected)
+
+    def test_texture_warning_allows_untextured_meshes(self):
+        rigger = InstanceRig()
+        rigger.t_pose = False
+        rigger.generate_joints = Mock(return_value=self.root)
+        rigger.generate_skin = Mock(return_value=(np.zeros((8, 4), dtype=int), np.zeros((8, 4))))
+        mesh = o3d.geometry.TriangleMesh.create_box()
+        with self.assertLogs(level="WARNING") as logs:
+            rigger.auto_rig_model(mesh)
+        self.assertIn("texture", logs.output[0])
+        material = o3d.visualization.rendering.MaterialRecord()
+        material.albedo_img = o3d.geometry.Image(np.zeros((8, 8, 3), dtype=np.uint8))
+        with self.assertRaisesRegex(ValueError, "UV"):
+            rigger.auto_rig_model(mesh, material)
+        rigger.generate_joints.assert_called_once()
 
     def test_rig_all_obj_parts_with_original_uvs(self):
         with TemporaryDirectory() as tmp:
@@ -33,12 +57,13 @@ class MeshTest(TestCase):
             )
             rigger = InstanceRig()
             rigger.t_pose = False
-            rigger.export_method = partial(_gltf.export, as_glb=True)
             rigger.generate_joints = Mock(return_value=self.root)
             ids = np.zeros((6, 4), dtype=int)
             ids[3:, 0] = 1
             rigger.generate_skin = Mock(return_value=(ids, np.tile([1, 0, 0, 0], (6, 1))))
-            rigger.auto_rig(str(obj), str(glb))
+            rigger.auto_rig(obj)
+            self.assertEqual(glb.read_bytes()[:4], b"glTF")
+            self.assertFalse(glb.with_suffix(".bin").exists())
             preview, material = rigger.generate_joints.call_args.args
             self.assertEqual(len(preview.triangles), 2)
             self.assertLessEqual(np.asarray(preview.triangle_uvs).max(), 1)
@@ -55,6 +80,52 @@ class MeshTest(TestCase):
             np.testing.assert_allclose(
                 gltf.materials[second.material].pbrMetallicRoughness.baseColorFactor, [0.25, 0.5, 1, 1]
             )
+
+            path = folder / "person.gltf"
+            rigger.auto_rig(obj, path)
+            self.assertEqual(GLTF2.load(str(path)).buffers[0].uri, "person.bin")
+            self.assertTrue(path.with_suffix(".bin").is_file())
+            rigger.auto_rig(obj, folder / "other.GLB")
+            self.assertEqual((folder / "other.GLB").read_bytes(), glb.read_bytes())
+
+    def test_invalid_paths_fail_before_import(self):
+        rigger = InstanceRig()
+        with TemporaryDirectory() as tmp, patch("open3d.io.read_triangle_model") as read:
+            source = Path(tmp) / "character.glb"
+            with self.assertRaises(FileNotFoundError):
+                rigger.auto_rig(source)
+            source.touch()
+            with self.assertRaisesRegex(ValueError, "different"):
+                rigger.auto_rig(source, source)
+            with self.assertRaisesRegex(ValueError, "Unsupported output format"):
+                rigger.auto_rig(source, source.with_suffix(".fbx"))
+            with self.assertRaises(IsADirectoryError):
+                rigger.auto_rig(source, tmp)
+            with self.assertRaises(FileNotFoundError):
+                rigger.auto_rig(source, Path(tmp) / "missing" / "out.glb")
+            read.assert_not_called()
+
+    def test_invalid_geometry_fails_before_detection(self):
+        rigger = InstanceRig()
+        rigger.generate_joints = Mock()
+        mesh = o3d.geometry.TriangleMesh()
+        with self.assertRaisesRegex(ValueError, "triangle faces"):
+            rigger.auto_rig_model(mesh)
+        mesh = o3d.geometry.TriangleMesh.create_box()
+        np.asarray(mesh.triangles)[0, 0] = -1
+        with self.assertRaisesRegex(ValueError, "outside"):
+            rigger.auto_rig_model(mesh)
+        mesh = o3d.geometry.TriangleMesh.create_box(create_uv_map=True)
+        np.asarray(mesh.triangle_uvs)[0, 0] = np.inf
+        with self.assertRaisesRegex(ValueError, "UV"):
+            rigger.auto_rig_model(mesh)
+        np.asarray(mesh.vertices)[:, 1] = 0
+        with self.assertRaisesRegex(ValueError, "zero width or height"):
+            rigger.auto_rig_model(mesh)
+        np.asarray(mesh.vertices)[0, 0] = np.nan
+        with self.assertRaisesRegex(ValueError, "finite"):
+            rigger.auto_rig_model(mesh)
+        rigger.generate_joints.assert_not_called()
 
     def test_shared_vertices_across_materials(self):
         mesh = o3d.geometry.TriangleMesh()

@@ -1,4 +1,7 @@
+import logging
 import os.path
+from functools import partial
+from pathlib import Path
 from typing import Optional, Dict, Callable, Tuple, Sequence
 
 import cv2
@@ -16,7 +19,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
-from instancerig import _joints, _mesh, _skinning, _vision, _io, _gltf, _preview
+from instancerig import _collada, _joints, _mesh, _skinning, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa, PART_ID_TO_NAME
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
@@ -25,6 +28,7 @@ from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
 _PREDICTION_PKL_PATH = "_bodypix.pkl"
+_EXPORT_METHODS = {".glb": partial(_gltf.export, as_glb=True), ".gltf": _gltf.export, ".dae": _collada.export}
 
 
 class InstanceRig:
@@ -45,25 +49,53 @@ class InstanceRig:
         self.t_pose: bool = True
         self.debug: bool = False
 
-        self.export_method: Callable[[str, o3d.geometry.TriangleMesh, Rig], None] = _gltf.export
+        self.export_method: Optional[Callable[[str, o3d.geometry.TriangleMesh, Rig], None]] = None
 
         self._generic_out_path = ""
 
     def configurate(self, args):
         self.debug = args.debug
         self.skip_prediction = args.skip_prediction
-        self.export_method = args.export_method
         self.t_pose = args.t_pose
 
     def _update_progress(self, step_name: str):
         if self.on_progress is not None:
             self.on_progress(step_name)
 
-    def auto_rig(self, input_path: str, output_path: str) -> Rig:
+    def get_export_method(self, output_path: str | Path):
+        path = Path(output_path)
+        if path.is_dir():
+            raise IsADirectoryError(f"Expected an output file, got a directory: {path}")
+        if not path.parent.is_dir():
+            raise FileNotFoundError(f"Output directory does not exist: {path.parent}")
+        if self.export_method is not None:
+            return self.export_method
+        suffix = path.suffix.lower()
+        if suffix not in _EXPORT_METHODS:
+            raise ValueError(f"Unsupported output format for {path.name}. Use {', '.join(_EXPORT_METHODS)}.")
+        return _EXPORT_METHODS[suffix]
+
+    def auto_rig(self, input_path: str | Path, output_path: str | Path | None = None) -> Rig:
+        """Rig a mesh and export it, defaulting to a GLB beside the input file."""
+        source = Path(input_path)
+        if source.is_dir():
+            raise IsADirectoryError(f"Expected a mesh file, got a directory: {source}")
+        if not source.is_file():
+            raise FileNotFoundError(f"Input mesh not found: {source}")
+        if output_path is None:
+            output_path = (
+                source.with_name(f"{source.stem}_rigged.glb")
+                if source.suffix.lower() == ".glb"
+                else source.with_suffix(".glb")
+            )
+        output_path = str(output_path)
+        if os.path.exists(output_path) and source.samefile(output_path):
+            raise ValueError("Choose an output file different from the input mesh.")
+        method = self.get_export_method(output_path)
         self._generic_out_path = os.path.splitext(output_path)[0]
 
-        mesh, parts = _mesh.combine(o3d.io.read_triangle_model(input_path))
-        with _gltf.prepare_export(self.export_method, mesh) as export:
+        mesh, parts = _mesh.combine(o3d.io.read_triangle_model(str(source)))
+        with _gltf.prepare_export(method, mesh) as export:
             rig = self.auto_rig_model(mesh, parts=parts)
 
             self._update_progress("writing mesh")
@@ -80,6 +112,7 @@ class InstanceRig:
         *,
         parts: list[_mesh.MeshPart] | None = None,
     ) -> Rig:
+        _mesh.validate(mesh)
         self._mesh = mesh
 
         self._update_progress("generating joints")
@@ -87,10 +120,17 @@ class InstanceRig:
             parts = _mesh.mesh_parts(mesh)
         preview = mesh
         if material is None:
+            if not mesh.has_triangle_uvs() or not any(p.texture_id is not None for p in parts):
+                logging.warning(
+                    "No usable base color texture. Check the UVs, material file and image paths if detection fails."
+                )
             preview, material = _mesh.detection_mesh(mesh, parts)
-        elif material.albedo_img is not None and len(parts) == 1:
-            mesh.textures = [material.albedo_img]
-            parts[0].texture_id = 0
+        elif material.albedo_img is not None:
+            if not mesh.has_triangle_uvs():
+                raise ValueError("The supplied texture requires triangle UV coordinates.")
+            if len(parts) == 1:
+                mesh.textures = [material.albedo_img]
+                parts[0].texture_id = 0
         root_joint = self.generate_joints(preview, material)
 
         self._update_progress("generating skin")
@@ -128,7 +168,9 @@ class InstanceRig:
         missing = sorted(required - keypoints.keys())
         if missing:
             names = ", ".join(PART_ID_TO_NAME[i] for i in missing)
-            raise RuntimeError(f"Could not detect required joints in the mesh: {names}")
+            raise RuntimeError(
+                f"Could not detect required joints: {names}. Use a full-body A- or T-pose facing +Z with visible limbs."
+            )
 
         # display joints
         if self.debug:
@@ -151,6 +193,9 @@ class InstanceRig:
         points = _joints.refine_landmarks(np.asarray(mesh.vertices), keypoints, self.body_pix.result)
         hip_center = (points[pm.LeftHip] + points[pm.RightHip]) / 2
         shoulder_center = (points[pm.LeftShoulder] + points[pm.RightShoulder]) / 2
+        ankle_height = (points[pm.LeftAnkle][1] + points[pm.RightAnkle][1]) / 2
+        if not shoulder_center[1] > hip_center[1] > ankle_height:
+            raise ValueError("Detected joints are not upright. Use an A- or T-pose with +Y up and +Z forward.")
 
         # Space the spine between the pelvis and shoulders. Sample the depth of each
         # pivot independently below so the spine can follow the shape of the torso.
@@ -244,7 +289,9 @@ class InstanceRig:
         # At mixed edges, background ID 0 would otherwise become a left-face label.
         body_part_mask = result.mask[y:yh, x:xw] == 255
         if not body_part_mask.any():
-            raise RuntimeError("BodyPix could not segment the rendered mesh.")
+            raise RuntimeError(
+                "BodyPix could not segment the mesh. Check the texture and use a front-facing A- or T-pose."
+            )
 
         if self.debug:
             cv2.imshow("Body Part Segmentation", self.body_pix.image[y:yh, x:xw])

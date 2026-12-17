@@ -48,7 +48,7 @@ pip install instance-rig
 
 ## Usage
 
-To rig a 3D mesh (e.g., an `.obj` file), simply run the command line tool. The default output is a `.glb` file. Mesh parts share one skeleton and retain separate base color materials, textures and UVs in glTF and GLB.
+The CLI and Python API rebind the mesh to a T-pose by default and write a `.glb` beside the input file. Mesh parts share one skeleton and retain separate base color materials, textures and UVs in glTF and GLB.
 
 ```bash
 instance-rig input_mesh.obj
@@ -57,7 +57,7 @@ instance-rig input_mesh.obj
 ### Options
 
 *   `--output <file>`: Specify the output file path. Supported formats are `.glb`, `.gltf`, and `.dae` (experimental, mesh-only).
-*   `--t-pose`: Rebind the mesh with level arms and straight legs, preserving bone lengths and foot orientation.
+*   `--keep-pose`: Preserve the input pose. In Python, set `rigger.t_pose = False` before calling `rigger.auto_rig(...)`.
 *   `--debug`: Display debug frames and additional information during processing.
 *   `--skip-prediction`: Attempt to use cached prediction results if available.
 

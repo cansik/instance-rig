@@ -25,6 +25,17 @@ class JointEstimationTest(TestCase):
         rigger.generate_joints(mesh)
         self.assertIs(rigger._interpolate_joints.call_args.args[2], scene)
 
+    def test_missing_landmarks_name_the_joint_and_expected_pose(self):
+        rigger = InstanceRig()
+        points = [SimpleNamespace(index=i) for i in range(17) if i != pm.LeftWrist]
+        rigger.muke.detect_with_scene = Mock(return_value=(points, None))
+        with self.assertRaisesRegex(RuntimeError, "leftWrist.*A- or T-pose"):
+            rigger.generate_joints(o3d.geometry.TriangleMesh.create_box())
+
+    def test_inverted_pose_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "upright"):
+            self._make_skeleton(swapped=(), inverted=True)
+
     def test_depth_uses_surface_intersections_and_keeps_misses(self):
         mesh = o3d.geometry.TriangleMesh.create_box(width=1, height=2, depth=0.4)
         mesh.translate([4, -2, 3])
@@ -51,10 +62,12 @@ class JointEstimationTest(TestCase):
         _joints._balance_limb(start, middle, start, 0.5)
         np.testing.assert_allclose(middle, [1, 0.1, 0.2])
 
-    def _make_skeleton(self, swapped=()):
+    def _make_skeleton(self, swapped=(), inverted=False):
         xy = [(0, 1.8)] * 5
         for x, y in [(0.15, 1.6), (0.45, 1.6), (0.75, 1.6), (0.1, 1), (0.1, 0.5), (0.1, 0.1)]:
             xy.extend([(x, y), (-x, y)])
+        if inverted:
+            xy = [(x, 2 - y) for x, y in xy]
         landmarks = [SimpleNamespace(x=0.5 + x / 2.2, y=0.5 - (y - 1) / 2.2) for x, y in xy]
         for left in swapped:
             landmarks[left], landmarks[left + 1] = landmarks[left + 1], landmarks[left]

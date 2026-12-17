@@ -20,6 +20,25 @@ class MeshPart:
     has_uvs: bool = True
 
 
+def validate(mesh: o3d.geometry.TriangleMesh):
+    if not mesh.has_triangles():
+        raise ValueError("The input mesh needs vertices and triangle faces.")
+    vertices = np.asarray(mesh.vertices)
+    triangles = np.asarray(mesh.triangles)
+    if triangles.min() < 0 or triangles.max() >= len(vertices):
+        raise ValueError("A triangle references a vertex outside the mesh.")
+    if not np.isfinite(vertices).all():
+        raise ValueError("Mesh vertices must have finite coordinates.")
+    if np.ptp(vertices[:, 0]) == 0 or np.ptp(vertices[:, 1]) == 0:
+        raise ValueError("The mesh has zero width or height in the front view. Check that +Y is up and +Z is forward.")
+    for name, values in (("normals", mesh.vertex_normals), ("colors", mesh.vertex_colors)):
+        if len(values) and (len(values) != len(vertices) or not np.isfinite(np.asarray(values)).all()):
+            raise ValueError(f"Expected finite vertex {name} for every vertex.")
+    uvs = np.asarray(mesh.triangle_uvs)
+    if len(uvs) and (not mesh.has_triangle_uvs() or not np.isfinite(uvs).all()):
+        raise ValueError("Expected three finite UV coordinates per triangle.")
+
+
 def combine(model: rendering.TriangleMeshModel):
     # Keep the original vertex order, including duplicates at clothing and UV seams.
     meshes = [info for info in model.meshes if info.mesh.has_triangles()]

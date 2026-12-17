@@ -2,14 +2,12 @@ import queue
 import threading
 import traceback
 from dataclasses import dataclass
-from functools import partial
 from queue import Queue
 from threading import Thread
 from typing import Optional, Union
 
 from open3d import geometry
 
-from instancerig import _gltf
 from instancerig.InstanceRig import InstanceRig
 from instancerig.model.Rig import Rig
 
@@ -63,7 +61,6 @@ class AsyncInstanceRig:
 
     def _main_loop(self):
         self.rigger = InstanceRig()
-        self.rigger.export_method = partial(_gltf.export, as_glb=True)
 
         self._initialized_flag.set()
 
@@ -75,8 +72,9 @@ class AsyncInstanceRig:
 
             try:
                 if isinstance(task.input_mesh, geometry.TriangleMesh):
+                    export = self.rigger.get_export_method(task.output_path)
                     rig = self.rigger.auto_rig_model(task.input_mesh)
-                    self.rigger.export_method(task.output_path, task.input_mesh, rig)
+                    export(task.output_path, task.input_mesh, rig)
                 else:
                     rig = self.rigger.auto_rig(task.input_mesh, task.output_path)
             except Exception as ex:
