@@ -1,9 +1,10 @@
 from typing import List, Dict, Optional
 
+import cv2
 import numpy as np
 import open3d as o3d
 import pygltflib
-from volumesh import Volumesh
+from scipy.spatial import cKDTree
 from volumesh.GLTFMeshSequence import GLTFMeshSequence
 
 from instancerig import _math
@@ -46,9 +47,12 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     gltf = sequence.gltf
 
     # append basic mesh infos
-    _append_mesh(sequence, mesh)
+    source = _append_mesh(sequence, mesh)
     sequence_node = sequence.sequence_node
     sequence_node.extras.clear()
+    # A skinned mesh ignores parent transforms in glTF. Keep it alongside the skeleton root.
+    gltf.scenes[0].nodes.extend(sequence_node.children)
+    sequence_node.children.clear()
     mesh_node = gltf.nodes[1]
     attributes = gltf.meshes[0].primitives[0].attributes
 
@@ -88,51 +92,75 @@ def export_to_gtlf(mesh: o3d.geometry.TriangleMesh, rig: Rig) -> pygltflib.GLTF2
     mesh_node.skin = skin_id
 
     # add joint_ids and weights
-    gltf_joint_ids = np.uint8(rig.joint_ids)
+    gltf_joint_ids = np.uint8(rig.joint_ids[source])
     attributes.JOINTS_0 = len(gltf.accessors)
     sequence._add_vector_data(gltf_joint_ids, component_type=pygltflib.UNSIGNED_BYTE, type=pygltflib.VEC4)
 
-    gltf_joint_weights = np.float32(rig.weights)
+    gltf_joint_weights = np.float32(rig.weights[source])
     attributes.WEIGHTS_0 = len(gltf.accessors)
     sequence._add_vector_data(gltf_joint_weights, component_type=pygltflib.FLOAT, type=pygltflib.VEC4)
 
+    if mesh.has_triangle_uvs() and mesh.has_textures():
+        _append_texture(sequence, np.asarray(mesh.textures[0]))
     return sequence.pack()
 
 
-def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh):
-    # directly copied from volumesh -> todo: create own method in volumesh
-    name = MESH_NAME
-
-    # default arguments
+def _append_mesh(sequence: GLTFMeshSequence, mesh: o3d.geometry.TriangleMesh) -> np.ndarray:
     points = np.float32(np.asarray(mesh.vertices))
     triangles = np.uint32(np.asarray(mesh.triangles))
-
-    # optional arguments
     colors = np.float32(np.asarray(mesh.vertex_colors))
+    if not mesh.has_vertex_normals():
+        mesh.compute_vertex_normals()
+    normals = np.asarray(mesh.vertex_normals, dtype=np.float32)
+    lengths = np.linalg.norm(normals, axis=1)
+    valid = np.isfinite(lengths) & (lengths > 0)
+    normals[valid] /= lengths[valid, None]
+    # Opposing faces at a seam can cancel out. Borrow the closest valid normal.
+    if not valid.all() and valid.any():
+        _, nearest = cKDTree(points[valid]).query(points[~valid])
+        normals[~valid] = normals[valid][nearest]
 
-    # necessary to be GLTF compliant
-    mesh = mesh.normalize_normals()
-    normals = np.float32(np.asarray(mesh.vertex_normals))
-
-    # convert triangle_uvs into vertex_uvs
-    triangle_uvs = np.float32(np.asarray(mesh.triangle_uvs))
-    vertex_uvs = Volumesh._calculate_vertex_uvs(triangles, triangle_uvs) if len(triangle_uvs) > 0 else None
-
-    textures = [np.asarray(tex) for tex in mesh.textures if not tex.is_empty()]
-    texture = textures[0] if len(textures) > 0 else None
+    source = np.arange(len(points))
+    uvs = None
+    if mesh.has_triangle_uvs():
+        # glTF indexes all attributes together. Split a vertex at a UV seam
+        # and copy its original skin influences to each new vertex.
+        corners = np.asarray(mesh.triangle_uvs, dtype=np.float32)
+        corners[:, 1] = 1 - corners[:, 1]
+        indices = triangles.ravel()
+        uvs = np.zeros((len(points), 2), dtype=np.float32)
+        uvs[indices] = corners
+        if not np.array_equal(uvs[indices], corners):
+            pairs, inverse = np.unique(np.column_stack((indices, corners)), axis=0, return_inverse=True)
+            source = pairs[:, 0].astype(int)
+            triangles = inverse.reshape(-1, 3).astype(np.uint32)
+            uvs = pairs[:, 1:].astype(np.float32)
 
     sequence.append_mesh(
-        points,
+        points[source],
         triangles,
-        colors,
-        normals,
-        vertex_uvs,
-        texture,
-        name=name,
-        compressed=False,
-        jpeg_textures=False,
-        jpeg_quality=100,
+        colors[source] if len(colors) else None,
+        normals[source] if valid.any() else None,
+        uvs,
+        name=MESH_NAME,
     )
+    return source
+
+
+def _append_texture(sequence: GLTFMeshSequence, texture: np.ndarray):
+    # Store a lossless PNG directly in the binary buffer, avoiding a base64 copy.
+    if texture.ndim == 3 and texture.shape[2] in (3, 4):
+        texture = cv2.cvtColor(texture, cv2.COLOR_RGB2BGR if texture.shape[2] == 3 else cv2.COLOR_RGBA2BGRA)
+    ok, png = cv2.imencode(".png", texture)
+    if not ok:
+        raise ValueError("Could not encode base color texture")
+    gltf = sequence.gltf
+    view = pygltflib.BufferView(buffer=0, byteOffset=len(sequence.data), byteLength=png.nbytes)
+    gltf.images.append(pygltflib.Image(bufferView=len(gltf.bufferViews), mimeType="image/png"))
+    gltf.bufferViews.append(view)
+    sequence.data.extend(png.tobytes())
+    gltf.textures.append(pygltflib.Texture(source=0))
+    gltf.materials[0].pbrMetallicRoughness.baseColorTexture = pygltflib.TextureInfo(index=0)
 
 
 def _add_vector_data(

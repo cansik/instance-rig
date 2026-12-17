@@ -2,6 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
+import cv2
 import numpy as np
 import open3d as o3d
 from pygltflib import GLTF2
@@ -123,8 +124,9 @@ class BenchmarkTest(TestCase):
             gltf = GLTF2.load_binary(str(path))
             root_node = gltf.nodes[gltf.scenes[0].nodes[0]]
             self.assertEqual(root_node.name, "Root")
-            self.assertEqual([gltf.nodes[i].name for i in root_node.children], ["mesh", "Hips"])
-            self.assertEqual(gltf.skins[0].skeleton, root_node.children[1])
+            self.assertEqual([gltf.nodes[i].name for i in gltf.scenes[0].nodes], ["Root", "mesh"])
+            self.assertEqual([gltf.nodes[i].name for i in root_node.children], ["Hips"])
+            self.assertEqual(gltf.skins[0].skeleton, root_node.children[0])
             skin, checks = read_glb(path)
             self.assertLess(checks["bind_max_error"], 1e-6)
             self.assertFalse(checks["base_color_texture"])
@@ -138,3 +140,40 @@ class BenchmarkTest(TestCase):
             _gltf.export(str(path), mesh, rig, as_glb=True)
             with self.assertRaisesRegex(ValueError, "weights"):
                 read_glb(path)
+
+    def test_textured_uv_seam_preserves_skin_and_image(self):
+        mesh = o3d.geometry.TriangleMesh()
+        mesh.vertices = o3d.utility.Vector3dVector([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+        mesh.triangles = o3d.utility.Vector3iVector([[0, 1, 2], [0, 2, 3]])
+        corners = np.array([[0, 0], [1, 0], [1, 1], [0.5, 0], [1, 1], [0, 1]], dtype=float)
+        mesh.triangle_uvs = o3d.utility.Vector2dVector(corners)
+        mesh.vertex_normals = o3d.utility.Vector3dVector([[0, 0, 0], [0, 0, 1], [0, 0, 1], [0, 0, 1]])
+        texture = np.array([[[255, 0, 0], [0, 0, 255]], [[0, 255, 0], [0, 0, 0]]], dtype=np.uint8)
+        mesh.textures = [o3d.geometry.Image(texture)]
+        root = Joint("Hips")
+        root.add_child(Joint("Spine", np.array([0, 1, 0])))
+        ids = np.zeros((4, 4), dtype=int)
+        ids[0, 0] = 1
+        rig = Rig(root, ids, np.tile([1, 0, 0, 0], (4, 1)))
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "seam.glb"
+            _gltf.export(str(path), mesh, rig, as_glb=True)
+            skin, checks = read_glb(path)
+            self.assertTrue(checks["base_color_texture"])
+            self.assertEqual(len(skin.vertices), 5)
+            np.testing.assert_array_equal(skin.weights["Spine"], [1, 1, 0, 0, 0])
+            gltf = GLTF2.load_binary(str(path))
+            blob = gltf.binary_blob()
+
+            def read(view, dtype):
+                data = gltf.bufferViews[view]
+                return np.frombuffer(blob, dtype, data.byteLength // np.dtype(dtype).itemsize, data.byteOffset)
+
+            primitive = gltf.meshes[0].primitives[0]
+            indices = read(gltf.accessors[primitive.indices].bufferView, "<u4")
+            uv = read(gltf.accessors[primitive.attributes.TEXCOORD_0].bufferView, "<f4").reshape(-1, 2)
+            normals = read(gltf.accessors[primitive.attributes.NORMAL].bufferView, "<f4").reshape(-1, 3)
+            np.testing.assert_allclose(np.linalg.norm(normals, axis=1), 1)
+            np.testing.assert_allclose(uv[indices], corners * [1, -1] + [0, 1])
+            png = read(gltf.images[0].bufferView, "u1")
+            np.testing.assert_array_equal(cv2.imdecode(png, cv2.IMREAD_COLOR)[:, :, ::-1], texture)

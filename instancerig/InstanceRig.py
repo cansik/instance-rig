@@ -86,6 +86,9 @@ class InstanceRig:
         rig = self.auto_rig_model(self._mesh, material)
 
         self._update_progress("writing mesh")
+        # Open3D keeps the OBJ's base color image on the material, outside the mesh.
+        if material is not None and material.albedo_img is not None and not mesh.has_textures():
+            mesh.textures = [material.albedo_img]
         if self.store_predictions:
             _io.save_object(f"{self._generic_out_path}.pkl", rig)
 
