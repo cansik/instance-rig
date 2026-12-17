@@ -114,7 +114,7 @@ def render_joints(
     for joint in root_joint:
         joint_marker: o3d.geometry.TriangleMesh = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.1)
         joint_marker.translate(joint.world_position)
-        R = joint_marker.get_rotation_matrix_from_xyz(np.radians(joint.world_rotation))
+        R = joint.world_transform[:3, :3]
         joint_marker.rotate(R, center=joint.world_position)
         meshes.append(joint_marker)
 

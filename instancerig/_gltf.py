@@ -16,21 +16,16 @@ MESH_NAME = "mesh"
 def _append_joints(gltf: pygltflib.GLTF2, joint: Joint, joint_nodes: Dict[Joint, pygltflib.Node]) -> int:
     child_ids: List[int] = []
 
-    relative_position = joint.relative_position
-    relative_rotation = joint.relative_rotation
-
     for child in joint.children:
         child_id = _append_joints(gltf, child, joint_nodes)
         child_ids.append(child_id)
 
-    # Convert Euler angles to quaternion for GLTF
-    rx, ry, rz = np.radians(relative_rotation)
-    rotation_quaternion = _math.get_quaternion_from_euler(rx, ry, rz)
-
+    # Use the same rest transforms for the node hierarchy and inverse binds.
+    local = joint.relative_transform
     node = joint_nodes[joint]
     node.children = child_ids
-    node.translation = list(relative_position)
-    node.rotation = rotation_quaternion
+    node.translation = list(local[:3, 3])
+    node.rotation = _math.get_quaternion_from_matrix(local[:3, :3])
     node.scale = [1.0, 1.0, 1.0]
 
     node_id = gltf.nodes.index(node)

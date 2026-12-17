@@ -26,6 +26,7 @@ The system builds a hierarchical skeleton by identifying key anatomical landmark
 *   **Keypoint Detection**: BodyPix analyzes the image to find 2D pixel coordinates for 17 key joints (e.g., shoulders, knees).
 *   **3D Triangulation**: These 2D points are projected back into 3D space by ray-casting against the original mesh.
 *   **Hierarchy Generation** builds a 22-joint Mixamo-style skeleton rooted at `Hips`, including separate clavicles and toe bases. The mesh and skeleton share a `Root` node in glTF.
+*   **Rest Pose** uses local +Y along each bone. Positive local X rotation bends the elbows forward, and negative local X rotation bends the knees backward.
 
 You can learn more about 3D keypoint detection in the [muke](https://github.com/cansik/multiview-3d-keypoint-detection/) repository.
 
@@ -92,7 +93,7 @@ You can override this location by setting the `INSTANCERIG_CACHE_DIR` environmen
 
 `make benchmark` downloads four [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) characters and rigs each in its original A-pose and a generated T-pose. The inputs contain only textured geometry. Reports, renders and exported GLBs go to `.benchmark/results/`.
 
-The benchmark measures joint error, per-vertex weight L1 distance and vertex displacement error after 60° elbow and knee bends. Reports include all 22 joints and separate `shared_*` scores for comparison with the original 18 joints. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
+The benchmark measures joint error, per-vertex weight L1 distance and vertex displacement after 60° elbow and knee bends. `bend_mm` uses reference axes and `local_bend_mm` uses the exported rig's local axes. Reports include all 22 joints and separate `shared_*` scores for comparison with the original 18 joints. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
 
 To compare smoothing, run `uv run --group benchmark python -m benchmark.compare --smooth-weights --output .benchmark/smoothed`.
 

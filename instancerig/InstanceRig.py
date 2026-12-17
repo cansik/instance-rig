@@ -16,7 +16,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
-from instancerig import _joints, _math, _vision, _io, _gltf, _preview
+from instancerig import _joints, _vision, _io, _gltf, _preview
 from instancerig.BodyPixDetector import BodyPixDetector
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa, PART_ID_TO_NAME
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
@@ -225,45 +225,8 @@ class InstanceRig:
         for foot, other, name in ((left_ankle, right_ankle, "LeftToeBase"), (right_ankle, left_ankle, "RightToeBase")):
             foot.add_child(Joint(name, _joints.toe_base(vertices, foot.world_position, other.world_position)))
 
-        # calculate global directions
-        skeleton_right = np.array([0, 0, 1])
-        skeleton_forward = np.array([1, 0, 0])
-        skeleton_up = np.array([0, 1, 0])  # todo: maybe use: shoulder_center - hip_center
-
-        self._calculate_world_rotation(skeleton_right, skeleton_forward, skeleton_up, hip)
-        for foot in (left_ankle, right_ankle):
-            # Aim the foot at the ball and keep the toes parallel to the floor.
-            toe = foot.children[0]
-            x, y, z = toe.world_position - foot.world_position
-            yaw = np.arctan2(x, z)
-            pitch = np.arctan2(np.hypot(x, z), y)
-            foot.world_rotation = np.degrees([pitch, yaw, 0])
-            toe.world_rotation = np.array([90, np.degrees(yaw), 0])
-
+        _joints.orient(hip)
         return hip
-
-    def _calculate_world_rotation(self, right: np.ndarray, forward: np.ndarray, up: np.ndarray, joint: Joint):
-        parent = joint.parent
-        if parent is not None:
-            rx = 0
-            ry = 0
-            rz = 0
-
-            # right (red)
-            rx = 360 - (90 - _math.angle_between_points(parent.world_position, joint.world_position, right, 0))
-            # up (green)
-            # ry = 90 - _math.angle_between_points(parent.world_position, joint.world_position, up, 0)
-            # forward (blue)
-            rz = 90 - _math.angle_between_points(parent.world_position, joint.world_position, forward, 0)
-
-            if parent.is_link:
-                parent.world_rotation = np.array([rx, ry, rz], dtype=float)
-
-            if joint.is_leaf:
-                joint.world_rotation = np.array([rx, ry, rz], dtype=float)
-
-        for child in joint.children:
-            self._calculate_world_rotation(right, forward, up, child)
 
     @staticmethod
     def _project_vertices(vertices: np.ndarray, width: int, height: int) -> np.ndarray:

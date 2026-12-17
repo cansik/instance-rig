@@ -83,12 +83,12 @@ def main():
                 if "warmup_ms" not in report:
                     report["warmup_ms"] = timed_run(rigger, path, output)["total"]
                     print(f"BodyPix {rigger.body_pix.backend.value}, warm-up {report['warmup_ms']:.0f} ms")
-                    print("Character / pose      Joints mm   Weight L1   Bend mm   Median ms")
+                    print("Character / pose      Joints mm   Weight L1   Bend mm   Local mm   Median ms")
                 case = evaluate(rigger, path, reference, args.runs, output)
                 results[name] = case
                 print(
                     f"{name:22} {case['joint_mm']:8.2f} {case['weight_l1']:11.3f} "
-                    f"{case['bend_mm']:9.2f} {case['median_ms']['total']:11.1f}"
+                    f"{case['bend_mm']:9.2f} {case['local_bend_mm']:10.2f} {case['median_ms']['total']:11.1f}"
                 )
             except Exception as error:
                 results[name] = {"error": f"{type(error).__name__}: {error}"}
@@ -105,6 +105,8 @@ def main():
                 "limb_joint_mm",
                 "weight_l1",
                 "bend_mm",
+                "local_bend_mm",
+                "axis_error_deg",
                 "shared_joint_mm",
                 "shared_limb_joint_mm",
                 "shared_weight_l1",

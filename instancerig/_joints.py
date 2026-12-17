@@ -3,6 +3,7 @@ import open3d as o3d
 from muke.model.KeyPoint3 import KeyPoint3
 from visiongraph_bodypix import BodyPixPose
 
+from instancerig import _math
 from instancerig.BodyPixMapping import BodyPixPartMapping as pa
 from instancerig.BodyPixMapping import BodyPixPoseMapping as pm
 from instancerig.model.Joint import Joint
@@ -120,3 +121,59 @@ def center_depths(mesh: o3d.geometry.TriangleMesh, joints: list[Joint]):
         valid = upper - lower > height * 1e-5
         if valid.sum() >= 3:
             joint.world_position[2] = np.median((lower[valid] + upper[valid]) / 2)
+
+
+def _bone_frame(direction: np.ndarray, facing: np.ndarray, parent: np.ndarray) -> np.ndarray:
+    # Local +Y follows the bone. Project the facing direction onto the plane
+    # perpendicular to it to fix roll, even when the limb is perfectly straight.
+    length = np.linalg.norm(direction)
+    if length < 1e-10:
+        return parent
+    y = direction / length
+    x = np.cross(y, facing)
+    if np.linalg.norm(x) < 1e-5:
+        # Looking along the bone leaves roll undefined. Keep the parent's X axis.
+        x = parent[:, 0] - y * (parent[:, 0] @ y)
+        if np.linalg.norm(x) < 1e-5:
+            x = np.cross(y, parent[:, 2])
+    x /= np.linalg.norm(x)
+    return np.column_stack((x, y, np.cross(x, y)))
+
+
+def orient(root: Joint):
+    joints = {joint.name: joint for joint in root}
+    up = np.array([0.0, 1.0, 0.0])
+    # Estimate body yaw from both left/right pairs. In a frontal scan the
+    # character's left is +X and the face points towards +Z.
+    across = sum(
+        joints["Left" + part].world_position - joints["Right" + part].world_position for part in ("Arm", "UpLeg")
+    )
+    forward = np.cross(across, up)
+    if np.linalg.norm(forward) < 1e-10:
+        forward = np.array([0.0, 0.0, 1.0])
+    else:
+        forward /= np.linalg.norm(forward)
+
+    frames = {}
+    for joint in root:
+        parent = frames.get(joint.parent, np.eye(3))
+        if joint.name.endswith("Hand"):
+            # Without fingers the forearm gives the most stable wrist frame.
+            frame = parent
+        elif joint.name.endswith("ToeBase"):
+            direction = joint.world_position - joint.parent.world_position
+            direction[1] = 0
+            frame = _bone_frame(direction, up, parent)
+        elif joint.name == "Head":
+            frame = _bone_frame(up, forward, parent)
+        else:
+            if joint.name == "Hips":
+                child = joints["Spine"]
+            elif joint.name == "Spine2":
+                child = joints["Neck"]
+            else:
+                child = joint.children[0]
+            facing = up if joint.name.endswith("Foot") else forward
+            frame = _bone_frame(child.world_position - joint.world_position, facing, parent)
+        frames[joint] = frame
+        joint.world_rotation = np.degrees(_math.get_euler_from_matrix(frame))

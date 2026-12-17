@@ -3,7 +3,7 @@ from typing import Dict, Tuple
 import numpy as np
 import open3d as o3d
 
-from instancerig import _math
+from instancerig import _joints, _math
 from instancerig.model.Joint import Joint
 from instancerig.model.Rig import Rig
 
@@ -143,12 +143,8 @@ class TPoseConverter:
             pos_4 = np.append(joint.world_position, 1.0)
             joint.world_position = (m @ pos_4)[:3]
 
-            # Update rotation
-            R_applied = m[:3, :3]
-            rx, ry, rz = np.radians(joint.world_rotation)
-            R_old = _math.get_rotation_matrix_from_euler(rx, ry, rz)
-            R_new = R_applied @ R_old
-            joint.world_rotation = np.degrees(_math.get_euler_from_matrix(R_new))
+        # Rebuild the bind frames from the corrected skeleton, including flat toes.
+        _joints.orient(self.rig.root_joint)
 
         # Recompute normals
         self.mesh.compute_vertex_normals()

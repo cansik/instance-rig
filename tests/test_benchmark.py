@@ -69,6 +69,24 @@ class BenchmarkTest(TestCase):
         self.assertEqual(result["shared_weight_l1"], 0)
         self.assertEqual(result["bend_mm"], 0)
 
+    def test_local_bend_uses_exported_orientation_and_descendant_weights(self):
+        mesh = o3d.geometry.TriangleMesh.create_box(create_uv_map=True)
+        mesh.compute_vertex_normals()
+        root = Joint("Hips", np.array([0.0, 0, 0]), np.array([30.0, 20, 10]))
+        elbow = Joint("LeftForeArm", np.array([0.0, 1, 0]), np.array([0.0, 0, -90]))
+        hand = Joint("LeftHand", np.array([1.0, 1, 0]), elbow.world_rotation)
+        root.add_child(elbow)
+        elbow.add_child(hand)
+        rig = Rig(root, np.tile([2, 0, 0, 0], (8, 1)), np.tile([1.0, 0, 0, 0], (8, 1)))
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.glb"
+            for roll, sign in ((0, 1), (180, -1)):
+                elbow.world_rotation = np.array([0.0, roll, -90])
+                _gltf.export(str(path), mesh, rig, as_glb=True)
+                skin, _ = read_glb(path)
+                index = np.linalg.norm(skin.vertices - hand.world_position, axis=1).argmin()
+                np.testing.assert_allclose(skin.local_bend_vertices[index], [0.5, 1, sign * np.sqrt(3) / 2], atol=1e-6)
+
     def test_glb_round_trip(self):
         mesh = o3d.geometry.TriangleMesh.create_box(create_uv_map=True)
         mesh.compute_vertex_normals()

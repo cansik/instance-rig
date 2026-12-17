@@ -58,56 +58,27 @@ class Joint:
         return self.parent is not None
 
     @property
-    def relative_position(self) -> np.ndarray:
-        if self.has_parent:
-            # Parent world rotation matrix
-            px, py, pz = np.radians(self.parent.world_rotation)
-            R_parent = _math.get_rotation_matrix_from_euler(px, py, pz)
+    def relative_transform(self) -> np.ndarray:
+        if self.parent is None:
+            return self.world_transform
+        return self.parent.inverse_bind_matrix @ self.world_transform
 
-            # Transform the world position difference into the parent's local coordinate system
-            world_diff = self.world_position - self.parent.world_position
-            return np.dot(np.linalg.inv(R_parent), world_diff)
-        else:
-            return self.world_position
+    @property
+    def relative_position(self) -> np.ndarray:
+        return self.relative_transform[:3, 3]
 
     @property
     def relative_rotation(self) -> np.ndarray:
-        # Calculate relative rotation using matrices to avoid Euler angle subtraction issues
-
-        # Current world rotation matrix
-        rx, ry, rz = np.radians(self.world_rotation)
-        R_curr = _math.get_rotation_matrix_from_euler(rx, ry, rz)
-
-        if self.has_parent:
-            # Parent world rotation matrix
-            px, py, pz = np.radians(self.parent.world_rotation)
-            R_parent = _math.get_rotation_matrix_from_euler(px, py, pz)
-
-            # R_curr = R_parent * R_rel
-            # R_rel = inv(R_parent) * R_curr
-            R_rel = np.dot(np.linalg.inv(R_parent), R_curr)
-
-            # Convert back to Euler angles (degrees)
-            euler = _math.get_euler_from_matrix(R_rel)
-            return np.degrees(euler)
-        else:
+        if self.parent is None:
             return self.world_rotation
+        return np.degrees(_math.get_euler_from_matrix(self.relative_transform[:3, :3]))
 
     @property
     def world_transform(self) -> np.ndarray:
-        # Translation matrix
-        p = self.world_position
-        T = np.array([[1.0, 0.0, 0.0, p[0]], [0.0, 1.0, 0.0, p[1]], [0.0, 0.0, 1.0, p[2]], [0.0, 0.0, 0.0, 1.0]])
-
-        # Rotation matrix
-        rx, ry, rz = np.radians(self.world_rotation)
-        R_mat = _math.get_rotation_matrix_from_euler(rx, ry, rz)
-
-        # Combine into a 4x4 rotation matrix
-        R = np.eye(4)
-        R[:3, :3] = R_mat
-
-        return np.dot(T, R)
+        transform = np.eye(4)
+        transform[:3, 3] = self.world_position
+        transform[:3, :3] = _math.get_rotation_matrix_from_euler(*np.radians(self.world_rotation))
+        return transform
 
     @property
     def inverse_bind_matrix(self) -> np.ndarray:

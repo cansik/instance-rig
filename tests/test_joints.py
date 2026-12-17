@@ -37,7 +37,7 @@ class JointEstimationTest(TestCase):
         _joints._balance_limb(start, middle, start, 0.5)
         np.testing.assert_allclose(middle, [1, 0.1, 0.2])
 
-    def test_landmarks_follow_front_projection(self):
+    def _make_skeleton(self):
         xy = [(0, 1.8)] * 5
         for x, y in [(0.15, 1.6), (0.45, 1.6), (0.75, 1.6), (0.1, 1), (0.1, 0.5), (0.1, 0.1)]:
             xy.extend([(x, y), (-x, y)])
@@ -51,6 +51,10 @@ class JointEstimationTest(TestCase):
         rigger.body_pix.result = pose
         mesh = o3d.geometry.TriangleMesh.create_box(2, 2, 0.2).translate([-1, 0, -0.1])
         root = rigger._interpolate_joints(mesh, points)
+        return root, points
+
+    def test_landmarks_follow_front_projection(self):
+        root, points = self._make_skeleton()
         joints = {j.name: j.world_position for j in root}
         self.assertAlmostEqual(joints["RightArm"][0], -0.15)
         self.assertGreaterEqual(joints["LeftArm"][0], 0.20)
@@ -73,6 +77,52 @@ class JointEstimationTest(TestCase):
             foot = next(j for j in root if j.name == side + "Foot")
             delta = joints[side + "ToeBase"] - foot.world_position
             np.testing.assert_allclose(foot.world_transform[:3, 1], delta / np.linalg.norm(delta), atol=1e-6)
+
+    def test_bind_frames_and_mirrored_hinges(self):
+        root, _ = self._make_skeleton()
+        joints = {j.name: j for j in root}
+        for joint in root:
+            frame = joint.world_transform[:3, :3]
+            np.testing.assert_allclose(frame.T @ frame, np.eye(3), atol=1e-10)
+            self.assertAlmostEqual(np.linalg.det(frame), 1)
+            if joint.parent:
+                np.testing.assert_allclose(
+                    joint.parent.world_transform @ joint.relative_transform, joint.world_transform, atol=1e-10
+                )
+            if joint.name.endswith("Hand"):
+                np.testing.assert_allclose(joint.relative_transform[:3, :3], np.eye(3), atol=1e-10)
+            if joint.name.endswith("ToeBase"):
+                self.assertAlmostEqual(frame[1, 1], 0)
+            if joint.is_leaf:
+                continue
+            child = joint.children[0]
+            delta = child.world_position - joint.world_position
+            np.testing.assert_allclose(frame[:, 1], delta / np.linalg.norm(delta), atol=1e-10)
+
+        for side in ("Left", "Right"):
+            for bone in ("ForeArm", "Leg"):
+                # A positive rotation about local X swings +Y towards the front.
+                self.assertGreater(joints[side + bone].world_transform[2, 2], 0.99)
+        self.assertGreater(joints["LeftForeArm"].world_transform[0, 1], 0)
+        self.assertLess(joints["RightForeArm"].world_transform[0, 1], 0)
+
+    def test_frame_fallbacks(self):
+        parent = np.eye(3)
+        np.testing.assert_array_equal(_joints._bone_frame(np.zeros(3), parent[:, 2], parent), parent)
+        for direction in (parent[:, 0], parent[:, 2]):
+            frame = _joints._bone_frame(direction, direction, parent)
+            np.testing.assert_allclose(frame[:, 1], direction)
+            self.assertAlmostEqual(np.linalg.det(frame), 1)
+
+    def test_frames_follow_body_yaw(self):
+        root, _ = self._make_skeleton()
+        old = {j.name: j.world_transform[:3, :3] for j in root}
+        yaw = np.array([[0.8, 0, 0.6], [0, 1, 0], [-0.6, 0, 0.8]])
+        for joint in root:
+            joint.world_position = yaw @ joint.world_position + [1, 2, 3]
+        _joints.orient(root)
+        for joint in root:
+            np.testing.assert_allclose(joint.world_transform[:3, :3], yaw @ old[joint.name], atol=1e-9)
 
     def test_toe_follows_foot_geometry_and_scale(self):
         ankle = np.array([0.05, 0.11, 0])

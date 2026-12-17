@@ -20,6 +20,7 @@ class Skin:
     vertices: np.ndarray
     joints: dict[str, np.ndarray]
     weights: dict[str, np.ndarray]
+    local_bend_vertices: np.ndarray | None = None
 
 
 def t_pose(skin: Skin) -> Skin:
@@ -76,11 +77,12 @@ def compare(reference: Skin, prediction: Skin) -> dict:
     for joint, parent in EXTRA_JOINTS.items():
         if joint in difference:
             difference[parent] += difference.pop(joint)
-    bend_error = np.linalg.norm(bend(reference, reference) - bend(prediction, reference)[index], axis=1) * 1000
+    target = bend(reference, reference)
+    bend_error = np.linalg.norm(target - bend(prediction, reference)[index], axis=1) * 1000
     mismatches = Counter(
         f"{a} -> {b}" for a, b in zip(names[expected.argmax(axis=0)], names[actual.argmax(axis=0)]) if a != b
     )
-    return {
+    scores = {
         "joint_mm": float(np.mean(list(errors.values()))),
         "shared_joint_mm": float(np.mean(list(shared.values()))),
         "shared_limb_joint_mm": float(np.mean([v for k, v in shared.items() if k.startswith(("Left", "Right"))])),
@@ -92,6 +94,11 @@ def compare(reference: Skin, prediction: Skin) -> dict:
         "bend_mm": float(bend_error.mean()),
         "bend_p95_mm": float(np.percentile(bend_error, 95)),
     }
+    if prediction.local_bend_vertices is not None:
+        error = np.linalg.norm(target - prediction.local_bend_vertices[index], axis=1) * 1000
+        scores["local_bend_mm"] = float(error.mean())
+        scores["local_bend_p95_mm"] = float(np.percentile(error, 95))
+    return scores
 
 
 def read_glb(path: Path) -> tuple[Skin, dict]:
@@ -109,9 +116,12 @@ def read_glb(path: Path) -> tuple[Skin, dict]:
         offset = (view.byteOffset or 0) + (accessor.byteOffset or 0)
         return np.frombuffer(data, dtype, accessor.count * width, offset).reshape(-1, width)
 
-    world = {}
+    world, posed = {}, {}
+    # Apply the same local rotations to every export. Unlike bend(), this
+    # exercises bone roll, parent transforms and the exported inverse binds.
+    angles = {"LeftForeArm": 60, "RightForeArm": 60, "LeftLeg": -60, "RightLeg": -60}
 
-    def visit(index, parent):
+    def visit(index, parent, posed_parent):
         if index in world:
             raise ValueError("Duplicate node in skeleton")
         node = gltf.nodes[index]
@@ -123,11 +133,14 @@ def read_glb(path: Path) -> tuple[Skin, dict]:
             rotation = Rotation.from_quat(node.rotation or [0, 0, 0, 1])
             local[:3, :3] = rotation.as_matrix() * (node.scale or [1, 1, 1])
         world[index] = parent @ local
+        if node.name in angles:
+            local[:3, :3] = local[:3, :3] @ Rotation.from_euler("x", angles[node.name], degrees=True).as_matrix()
+        posed[index] = posed_parent @ local
         for child in node.children:
-            visit(child, world[index])
+            visit(child, world[index], posed[index])
 
     for root in gltf.scenes[gltf.scene or 0].nodes:
-        visit(root, np.eye(4))
+        visit(root, np.eye(4), np.eye(4))
 
     (node,) = [gltf.nodes[i] for i in world if gltf.nodes[i].skin is not None]
     skin = gltf.skins[node.skin]
@@ -152,6 +165,22 @@ def read_glb(path: Path) -> tuple[Skin, dict]:
 
     joints = dict(zip(names, matrices[:, :3, 3]))
     dense = {name: (weights * (ids == i)).sum(axis=1) for i, name in enumerate(names)}
+    transforms = np.stack([posed[i] for i in skin.joints]) @ inverse_bind
+    blended = np.einsum("vi,vijk->vjk", weights, transforms[ids])
+    bent = np.einsum("vij,vj->vi", blended[:, :3, :3], vertices) + blended[:, :3, 3]
+
+    # At the two forks the central chain defines the primary bone direction.
+    primary = {"Hips": "Spine", "Spine2": "Neck"}
+    alignment = []
+    for i in skin.joints:
+        node = gltf.nodes[i]
+        for child in node.children:
+            if node.name in primary and gltf.nodes[child].name != primary[node.name]:
+                continue
+            direction = world[child][:3, 3] - world[i][:3, 3]
+            if np.linalg.norm(direction) > 0:
+                cosine = world[i][:3, 1] @ direction / np.linalg.norm(direction)
+                alignment.append(np.degrees(np.arccos(np.clip(cosine, -1, 1))))
     material = gltf.materials[primitive.material] if primitive.material is not None else None
     pbr = material.pbrMetallicRoughness if material else None
     color = pbr.baseColorTexture if pbr else None
@@ -162,4 +191,8 @@ def read_glb(path: Path) -> tuple[Skin, dict]:
         if source is not None and uv is not None:
             image = gltf.images[source]
             textured = image.bufferView is not None or bool(image.uri)
-    return Skin(vertices, joints, dense), {"bind_max_error": float(bind_error), "base_color_texture": textured}
+    return Skin(vertices, joints, dense, bent), {
+        "bind_max_error": float(bind_error),
+        "base_color_texture": textured,
+        "axis_error_deg": float(np.mean(alignment)) if alignment else None,
+    }
