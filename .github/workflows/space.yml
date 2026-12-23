@@ -3,12 +3,13 @@ name: Publish demo to Hugging Face
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -19,12 +20,13 @@ jobs:
           git archive HEAD LICENSE pyproject.toml uv.lock instancerig demo/__init__.py demo/app.py demo/static |
             tar -x -C "$RUNNER_TEMP/space"
           cp demo/Dockerfile demo/README.md "$RUNNER_TEMP/space/"
-          python -m pip install 'huggingface_hub>=1,<2'
-      - name: Upload demo
+          python -m pip install 'huggingface_hub>=1.19,<3'
+      - name: Mirror demo to Space
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE: ${{ vars.HF_SPACE }}
+          HF_OIDC_RESOURCE: spaces/${{ vars.HF_SPACE }}
         run: |
-          : "${HF_TOKEN:?Set the HF_TOKEN repository secret}"
           : "${HF_SPACE:?Set the HF_SPACE repository variable to owner/space-name}"
-          hf upload "$HF_SPACE" "$RUNNER_TEMP/space" . --type space --commit-message "Deploy ${GITHUB_SHA::7}"
+          test -s "$RUNNER_TEMP/space/Dockerfile"
+          test -s "$RUNNER_TEMP/space/demo/static/index.html"
+          hf upload "$HF_SPACE" "$RUNNER_TEMP/space" . --type space --delete '*' --commit-message "Deploy ${GITHUB_SHA::7}"

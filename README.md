@@ -105,8 +105,6 @@ curl -f http://127.0.0.1:7860/rig -F file=@demo/static/example.glb -o rigged.glb
 
 **Open example** loads a precomputed rig. The example is adapted from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](demo/static/rocketbox-license.txt)). The walk uses the same [CC0 animation by Quaternius and KinemIQ](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0) as the [Unity example](examples/unity).
 
-To deploy to an existing Hugging Face Docker Space, set the GitHub repository variable `HF_SPACE` to `owner/space-name` and the secret `HF_TOKEN` to a token with write access to that Space. Run **Publish demo to Hugging Face** manually in GitHub Actions. The upload limit is 25 MiB on the Space and 100 MiB locally.
-
 ## Model Assets and Caching
 
 BodyPix downloads its ONNX model on first use. On Apple Silicon it uses Core ML with CPU fallback. Other platforms use ONNX Runtime on CPU.
