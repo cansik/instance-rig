@@ -37,6 +37,7 @@ The mesh vertices are bound to the skeleton using a "weight painting" process de
 *   **Influence Mapping** uses the same front-view projection as the renderer to sample a body part for each vertex.
 *   **Binding** checks weights against bone positions and uses connected mesh neighbors to repair implausible assignments.
 *   **Weight Blending** smooths compatible influences along mesh edges and uses distances to the adjacent bones to shape limb transitions. Each vertex retains up to four normalized weights.
+*   **Weight Repair** adjusts skin weights during T-pose correction only when doing so reduces the worst triangle edge stretch.
 
 ## Installation
 
@@ -108,7 +109,7 @@ You can override this location by setting the `INSTANCERIG_CACHE_DIR` environmen
 
 The benchmark measures joint error, per-vertex weight L1 distance and vertex displacement after 60° elbow and knee bends. `bend_mm` uses reference axes and `local_bend_mm` uses the exported rig's local axes. Reports include all 22 joints and separate `shared_*` scores for comparison with the original 18 joints. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
 
-Run `uv run --group benchmark python -m benchmark.compare --t-pose` to measure corrected exports against the reference T-pose. Results in `.benchmark/t-pose/` include surface error in millimeters and limb angles in degrees.
+Run `uv run --group benchmark python -m benchmark.compare --t-pose` to measure corrected exports against the reference T-pose. Results in `.benchmark/t-pose/` include surface error, maximum edge growth (`max_edge_growth_mm`) and limb angles. Add `--occlusions` to test six additional poses with overlapping limbs.
 
 Use `--multi-material` to keep separate textures and material groups in the benchmark inputs.
 

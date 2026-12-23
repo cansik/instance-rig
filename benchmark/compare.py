@@ -12,7 +12,8 @@ import open3d as o3d
 from visiongraph_bodypix import BodyPixBackend
 
 from benchmark import references, rocketbox
-from benchmark.metrics import Skin, compare, read_glb
+from benchmark.metrics import Skin, compare, max_edge_growth, read_glb
+from benchmark.poses import POSES
 from instancerig.InstanceRig import InstanceRig
 
 
@@ -39,8 +40,17 @@ def evaluate(rigger: InstanceRig, path: Path, reference: Skin, runs: int, output
     if rigger.t_pose:
         # Recover the import order outside the timed pipeline.
         model = o3d.io.read_triangle_model(str(path))
-        source = np.vstack([np.asarray(info.mesh.vertices) for info in model.meshes if info.mesh.has_triangles()])
+        meshes = [info.mesh for info in model.meshes if info.mesh.has_triangles()]
+        source = np.vstack([np.asarray(mesh.vertices) for mesh in meshes])
     scores = compare(reference, prediction, input_vertices=source)
+    if rigger.t_pose:
+        # A small number of bad weights can stretch a triangle across the
+        # torso even if mean surface error remains low.
+        offsets = np.cumsum([0] + [len(mesh.vertices) for mesh in meshes])
+        scores["max_edge_growth_mm"] = max(
+            max_edge_growth(source[a:b], prediction.vertices[a:b], np.asarray(mesh.triangles))
+            for mesh, (a, b) in zip(meshes, pairwise(offsets))
+        )
     cv2.imwrite(str(output.with_suffix(".jpg")), rigger.body_pix.image)
     return {
         "backend": rigger.body_pix.backend.value,
@@ -62,6 +72,7 @@ def main():
     parser.add_argument(
         "--multi-material", action="store_true", help="Keep separate base color textures and UVs in the inputs"
     )
+    parser.add_argument("--occlusions", action="store_true", help="Also test six upright poses with overlapping limbs")
     parser.add_argument("--profile", action="store_true", help="Save a separate cProfile run per input as a .prof file")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -70,6 +81,8 @@ def main():
 
     if args.output is None:
         args.output = Path(".benchmark/t-pose" if args.t_pose else ".benchmark/results")
+        if args.occlusions:
+            args.output = args.output / "occlusions"
         if args.multi_material:
             args.output = args.output / "multi-material"
         if args.references:
@@ -92,6 +105,7 @@ def main():
     rigger.t_pose = args.t_pose
     if args.backend:
         rigger.body_pix.backend = BodyPixBackend(args.backend)
+    poses = ("a", "t") + (POSES if args.occlusions else ())
     results = {}
     report = {
         "platform": platform.platform(),
@@ -99,6 +113,7 @@ def main():
         "runs": args.runs,
         "t_pose": args.t_pose,
         "multi_material": args.multi_material,
+        "occlusions": args.occlusions,
         "cases": results,
     }
     if args.references:
@@ -109,17 +124,17 @@ def main():
     def inputs():
         for character in characters:
             if not args.references:
-                yield from rocketbox.prepare(Path(".benchmark"), character, args.multi_material)
+                yield from rocketbox.prepare(Path(".benchmark"), character, args.multi_material, args.occlusions)
                 continue
             name = character.stem
             try:
                 scale = settings.get(name, {}).get("scale", 1.0)
                 yield from references.prepare(
-                    character, scale, args.output, report["sources"], args.t_pose, args.multi_material
+                    character, scale, args.output, report["sources"], args.t_pose, args.multi_material, args.occlusions
                 )
             except Exception as error:
-                for pose in ("A", "T"):
-                    results.setdefault(f"{name}/{pose}", {"error": f"{type(error).__name__}: {error}"})
+                for pose in poses:
+                    results.setdefault(f"{name}/{pose.upper()}", {"error": f"{type(error).__name__}: {error}"})
                 print(name, error)
 
     try:
@@ -153,7 +168,7 @@ def main():
     finally:
         rigger.body_pix.release()
 
-    expected = 2 * len(characters)
+    expected = len(poses) * len(characters)
     valid = [case for case in results.values() if "error" not in case]
     if valid:
         report["mean"] = {
@@ -171,7 +186,7 @@ def main():
             )
         }
         if args.t_pose:
-            for metric in ("pose_mm", "arm_angle_deg", "leg_angle_deg"):
+            for metric in ("pose_mm", "arm_angle_deg", "leg_angle_deg", "max_edge_growth_mm"):
                 report["mean"][metric] = float(np.mean([case[metric] for case in valid]))
         totals = [s["total"] for case in valid for s in case["samples_ms"]]
         report["median_ms"], report["p95_ms"] = np.percentile(totals, [50, 95]).tolist()

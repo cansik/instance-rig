@@ -160,6 +160,26 @@ class JointEstimationTest(TestCase):
         for joint in root:
             np.testing.assert_allclose(joint.world_transform[:3, :3], yaw @ old[joint.name], atol=1e-9)
 
+    def test_t_pose_repairs_an_isolated_hand_weight_only_when_rebinding(self):
+        for correct in (False, True):
+            root, _ = self._make_skeleton()
+            joints = {j.name: j for j in root}
+            joints["LeftHand"].world_position += [0, -0.3, 0]
+            hand = list(joints).index("LeftHand")
+            mesh = o3d.geometry.TriangleMesh.create_sphere(radius=0.1, resolution=10).translate([0, 1, 0])
+            original = np.asarray(mesh.vertices).copy()
+            ids = np.zeros((len(original), 4), dtype=np.uint8)
+            ids[0, 0] = hand
+            weights = np.tile([1.0, 0, 0, 0], (len(original), 1))
+            rigger = InstanceRig()
+            rigger.t_pose = correct
+            rigger.generate_joints = Mock(return_value=root)
+            rigger.generate_skin = Mock(return_value=(ids, weights))
+            rig = rigger.auto_rig_model(mesh, o3d.visualization.rendering.MaterialRecord())
+            self.assertEqual(rig.joint_ids[0, 0], 0 if correct else hand)
+            np.testing.assert_allclose(rig.weights.sum(axis=1), 1)
+            np.testing.assert_allclose(np.asarray(mesh.vertices), original)
+
     def test_t_pose_straightens_limbs_and_rebinds_mesh(self):
         root, _ = self._make_skeleton()
         joints = {j.name: j for j in root}

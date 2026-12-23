@@ -21,6 +21,7 @@ class Skin:
     joints: dict[str, np.ndarray]
     weights: dict[str, np.ndarray]
     local_bend_vertices: np.ndarray | None = None
+    canonical: "Skin | None" = None
 
 
 def t_pose(skin: Skin, *, straighten_legs: bool = False, arm_drop_deg: float = 0) -> Skin:
@@ -69,6 +70,14 @@ def bend(skin: Skin, reference: Skin) -> np.ndarray:
     return vertices
 
 
+def max_edge_growth(source: np.ndarray, corrected: np.ndarray, faces: np.ndarray) -> float:
+    """Largest edge length increase during T-pose correction, in millimeters."""
+    a, b = faces.ravel(), np.roll(faces, 1, axis=1).ravel()
+    before = np.linalg.norm(source[a] - source[b], axis=1)
+    after = np.linalg.norm(corrected[a] - corrected[b], axis=1)
+    return float(np.max(after - before, initial=0) * 1000)
+
+
 def compare(reference: Skin, prediction: Skin, *, input_vertices: np.ndarray | None = None) -> dict:
     # OBJ import can reorder vertices and split them at UV seams.
     # Match before correction, since the posed vertices have moved.
@@ -79,7 +88,7 @@ def compare(reference: Skin, prediction: Skin, *, input_vertices: np.ndarray | N
         raise ValueError("The exported vertices do not match the input geometry")
 
     if input_vertices is not None:
-        reference = t_pose(reference, straighten_legs=True)
+        reference = reference.canonical or t_pose(reference, straighten_legs=True)
 
     errors = {name: float(np.linalg.norm(prediction.joints[name] - p) * 1000) for name, p in reference.joints.items()}
     # Count each original vertex once, even if the exporter duplicated it at a seam.

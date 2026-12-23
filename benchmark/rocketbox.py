@@ -7,6 +7,7 @@ from PIL import Image
 from visiongraph.util.NetworkUtils import prepare_data_file
 
 from benchmark.inputs import write_inputs
+from benchmark.poses import occlusions
 from benchmark.metrics import Skin, t_pose
 
 # Microsoft Rocketbox, MIT license. The texture IDs differ from the avatar IDs.
@@ -84,7 +85,7 @@ def _read_character(path: Path):
         return Skin(vertices, joints, weights), faces, uv, materials
 
 
-def prepare(directory: Path, name: str, multi_material=False):
+def prepare(directory: Path, name: str, multi_material=False, include_occlusions=False):
     source = directory / "rocketbox"
     download(source, name)
     skin, faces, uv, ids = load_character(source / f"{name}.fbx")
@@ -101,4 +102,7 @@ def prepare(directory: Path, name: str, multi_material=False):
     if not multi_material:
         uv[:, 0] = (uv[:, 0] + np.repeat(ids, 3)) / 3
         materials = [(slice(None), 0, atlas)]
-    yield from write_inputs(folder, (("a", skin), ("t", t_pose(skin))), faces, uv, materials)
+    poses = (("a", skin), ("t", t_pose(skin)))
+    if include_occlusions:
+        poses += tuple(occlusions(skin))
+    yield from write_inputs(folder, poses, faces, uv, materials)

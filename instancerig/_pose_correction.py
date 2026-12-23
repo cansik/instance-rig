@@ -3,6 +3,7 @@ import open3d as o3d
 from scipy.spatial.transform import Rotation
 
 from instancerig import _joints
+from instancerig._weight_repair import deform_with_repair
 from instancerig.model.Rig import Rig
 
 
@@ -33,6 +34,7 @@ class TPoseConverter:
         # Move each pivot with its parent, then align the original bone directly
         # in world space so the parent's rotation isn't applied a second time.
         transforms = {}
+        pivots = {}
         for joint in joints.values():
             parent = transforms.get(joint.parent, np.eye(4))
             origin = joint.world_position
@@ -51,19 +53,16 @@ class TPoseConverter:
             transform[:3, :3] = rotation
             transform[:3, 3] = pivot - rotation @ origin
             transforms[joint] = transform
-            joint.world_position = pivot
+            pivots[joint] = pivot
 
-        # Blend displacements from the original mesh, including at UV seams.
+        # Keep the original bone positions until repair has checked its anchors.
         vertices = np.asarray(self.mesh.vertices)
-        corrected = vertices.copy()
-        delta = np.array(list(transforms.values())) - np.eye(4)
-        for ids, weights in zip(self.rig.joint_ids.T, self.rig.weights.T):
-            active = weights > 0
-            matrices = delta[ids[active]]
-            offset = np.einsum("nij,nj->ni", matrices[:, :3, :3], vertices[active]) + matrices[:, :3, 3]
-            corrected[active] += weights[active, None] * offset
-
+        corrected, self.rig.joint_ids, self.rig.weights = deform_with_repair(
+            vertices, np.asarray(self.mesh.triangles), self.rig.joint_ids, self.rig.weights, transforms
+        )
         vertices[:] = corrected
+        for joint, pivot in pivots.items():
+            joint.world_position = pivot
         self.mesh.compute_vertex_normals()
         _joints.orient(self.rig.root_joint)
         return self.mesh, self.rig

@@ -10,6 +10,7 @@ from PIL import Image
 from pygltflib import GLTF2
 
 from benchmark.inputs import write_inputs
+from benchmark.poses import occlusions
 from benchmark.metrics import Skin, local_matrix, t_pose
 from instancerig import _gltf, _joints
 from instancerig.model.Joint import Joint
@@ -227,7 +228,15 @@ def export_reference(path, skin, faces, uv, image):
     _gltf.export(str(path), mesh, rig, as_glb=True)
 
 
-def prepare(path: Path, scale: float, output: Path, sources: dict, corrected: bool, multi_material=False):
+def prepare(
+    path: Path,
+    scale: float,
+    output: Path,
+    sources: dict,
+    corrected: bool,
+    multi_material=False,
+    include_occlusions=False,
+):
     name = path.stem
     groups = [] if multi_material else None
     skin, faces, uv, image, source = load_character(path, scale, groups)
@@ -241,7 +250,9 @@ def prepare(path: Path, scale: float, output: Path, sources: dict, corrected: bo
     folder = output / "inputs" / name
     folder.mkdir(parents=True, exist_ok=True)
     poses = (("a", t_pose(skin, arm_drop_deg=45)), ("t", t_pose(skin)))
+    if include_occlusions:
+        poses += tuple(occlusions(skin))
     for obj, reference in write_inputs(folder, poses, faces, input_uv, materials):
-        target = t_pose(reference, straighten_legs=True) if corrected else reference
+        target = (reference.canonical or t_pose(reference, straighten_legs=True)) if corrected else reference
         export_reference(output / "references" / f"{name}_{obj.stem}.glb", target, faces, uv, image)
         yield obj, reference
