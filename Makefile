@@ -16,7 +16,7 @@ autoformat:
 	uv run --frozen --only-group lint ruff format . && uv run --frozen --only-group lint ruff check --fix .
 
 test:
-	uv run --locked python -m unittest discover -s tests
+	uv run --locked --group demo python -m unittest discover -s tests
 
 benchmark:
 	uv run --locked --group benchmark python -m benchmark.compare

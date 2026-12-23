@@ -1,33 +1,36 @@
-name: Code Format Lint Check
+name: Checks
 
 on:
   pull_request:
   push:
-    branches: [ "main" ]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   ruff:
     name: Ruff format + lint
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - run: make fmt-check lint
 
-      - name: Install MediaPipe system dependencies
+  tests:
+    name: Unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - name: Install Open3D and OpenCV runtime libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1 libgles2
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version-file: ".python-version"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Ruff format check
-        run: make fmt-check
-
-      - name: Ruff lint
-        run: make lint
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgles2 libgl1 libglib2.0-0 libgomp1 libsm6 libusb-1.0-0 libxext6 libxrender1
+      - run: make test
+        env:
+          UV_PYTHON: ${{ matrix.python }}
