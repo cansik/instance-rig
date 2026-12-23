@@ -85,13 +85,27 @@ instance-rig character.obj --output character.gltf
 
 For runtime loading, use UnityGLTF's `GLTFSceneImporter`, map the bones to Unity's Humanoid names and assign the avatar created by `AvatarBuilder.BuildHumanAvatar` to the Animator.
 
-### Gradio
+### Web demo and API
 
-To run instance-rig as a service, a basic Gradio interface is already available. It accepts zip files containing 3D assets (OBJ, MTL, and texture files), unpacks and processes the data, performs the automatic rigging, and returns the result as a zipped GLB file suitable for downstream use.
+Run the FastAPI demo from the repository root.
 
 ```bash
-uv run --group demo demo/gradio-demo.py
+uv run --group demo uvicorn demo.app:app --port 7860
 ```
+
+Open [the viewer](http://127.0.0.1:7860/) and try **Open example** or upload a self-contained GLB or a ZIP with one OBJ, its MTL and textures. The viewer loads Three.js from jsDelivr. Rigging runs on the server.
+
+Switch between **Original**, **Rigged** and **Weights**. Click the mesh to isolate a bone and hover to read its influence. Use **Walk** to check deformation and drag the timeline to pause at a specific pose. The downloaded GLB contains the rig and skin. The walk is for preview only.
+
+The viewer and [interactive API docs](http://127.0.0.1:7860/docs) use the same endpoint. It returns a GLB directly. Set `t_pose=false` to keep the input pose.
+
+```bash
+curl -f http://127.0.0.1:7860/rig -F file=@demo/static/example.glb -o rigged.glb
+```
+
+**Open example** loads a precomputed rig. The example is adapted from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](demo/static/rocketbox-license.txt)). The walk uses the same [CC0 animation by Quaternius and KinemIQ](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0) as the [Unity example](examples/unity).
+
+To deploy to an existing Hugging Face Docker Space, set the GitHub repository variable `HF_SPACE` to `owner/space-name` and the secret `HF_TOKEN` to a token with write access to that Space. Run **Publish demo to Hugging Face** manually in GitHub Actions. The upload limit is 25 MiB on the Space and 100 MiB locally.
 
 ## Model Assets and Caching
 

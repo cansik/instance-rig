@@ -60,8 +60,9 @@ benchmark = [
 ]
 
 demo = [
-    "gradio~=6.5.0",
-    "pytz>=2025.2",
+    "fastapi",
+    "python-multipart",
+    "uvicorn",
 ]
 
 [tool.ruff]
