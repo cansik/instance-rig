@@ -7,17 +7,30 @@ namespace InstanceRig
     [RequireComponent(typeof(InstanceRigLoader))]
     public sealed class Demo : MonoBehaviour
     {
-        public string modelPath = "character.glb";
+        const string DefaultModel = "character.glb";
+        public string modelPath = DefaultModel;
         public Camera view;
 
         Animator character;
         string status = "Loading character…";
 
-        async void Start()
+        string ResolveModelPath()
         {
             var args = Environment.GetCommandLineArgs();
             int index = Array.IndexOf(args, "-model");
-            string path = index >= 0 && index + 1 < args.Length ? args[index + 1] : modelPath;
+            if (index >= 0 && index + 1 < args.Length) return args[index + 1];
+            if (!Application.isEditor || modelPath != DefaultModel) return modelPath;
+
+            string project = Path.GetDirectoryName(Application.dataPath);
+            string local = Path.Combine(project, DefaultModel);
+            return File.Exists(local)
+                ? local
+                : Path.Combine(project, "..", "..", "demo", "static", "example-rigged.glb");
+        }
+
+        async void Start()
+        {
+            string path = ResolveModelPath();
             try
             {
                 character = await GetComponent<InstanceRigLoader>().LoadCharacterAsync(path);

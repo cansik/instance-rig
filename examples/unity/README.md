@@ -4,23 +4,20 @@ Load a local instance-rig 2.0 GLB at runtime and play a looping Humanoid walk. T
 
 ## Run the demo
 
-1. From the repository root, generate a character in meters using the default T-pose correction.
+1. Open `examples/unity` in Unity Hub with Unity 6000.7.0f1. The first import needs Git and network access for the packages.
+2. Open `Assets/Demo.unity` and press **Play**. Drag to rotate the character. Use **Pause** to inspect the skin.
 
-   ```sh
-   uv run --locked instance-rig path/to/person.obj --output examples/unity/character.glb
-   ```
+The Editor loads Alex, the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) character, directly from [the web demo](../../demo/static/example-rigged.glb).
 
-   To try a Rocketbox character instead, run the existing benchmark and copy one result.
+## Use your own character
 
-   ```sh
-   uv run --locked --group benchmark python -m benchmark.compare --t-pose --runs 1
-   cp .benchmark/t-pose/Male_Adult_01_a.glb examples/unity/character.glb
-   ```
+To use a different GLB, set **Character → Demo → Model Path** to its absolute path before pressing **Play**. You can also generate a character in meters from the repository root using the default T-pose correction.
 
-2. Open `examples/unity` in Unity Hub with Unity 6000.7.0f1. The first import needs Git and network access for the packages.
-3. Open `Assets/Demo.unity` and press **Play**. Drag to rotate the character. Use **Pause** to inspect the skin.
+```sh
+uv run --locked instance-rig path/to/person.obj --output examples/unity/character.glb
+```
 
-The GLB stays outside `Assets` and is ignored by Git. To load another file, set **Character → Demo → Model Path** to an absolute path before pressing Play. For a desktop build, launch the executable with `-model "/absolute/path/to/character.glb"`.
+With the default **Model Path**, the Editor prefers `examples/unity/character.glb` over Alex. Git ignores this local file. For a desktop build, pass `-model "/absolute/path/to/character.glb"` when launching the executable.
 
 ## Use the loader in another project
 
