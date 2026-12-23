@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "instance-rig"
 version = "2.0.0"
-description = "3D Human pose auto rigging by using 2d projections and pose detection."
+description = "Automatically generate skeletons and skin weights for 3D humanoid meshes using 2D pose estimation."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

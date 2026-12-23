@@ -1,81 +1,81 @@
-# instance-rig [![PyPI](https://img.shields.io/pypi/v/instance-rig)](https://pypi.org/project/instance-rig/)
+# instance-rig [![PyPI](https://img.shields.io/pypi/v/instance-rig)](https://pypi.org/project/instance-rig/) [![Try online](https://img.shields.io/badge/demo-try%20online-blue)](https://huggingface.co/spaces/cansik/instance-rig)
 
-Automated 3D humanoid rigging system that leverages 2D deep learning models to create functional skeletons and skin weights for static meshes.
+Automatically generate skeletons and skin weights for 3D humanoid meshes using 2D pose estimation.
+
+<picture>
+  <source srcset="documentation/viewer.jpg">
+  <img src="https://raw.githubusercontent.com/cansik/instance-rig/main/documentation/viewer.jpg" alt="Viewer showing the skeleton over a textured Microsoft Rocketbox character in a T-pose">
+</picture>
+
+[Try the live demo on Hugging Face](https://huggingface.co/spaces/cansik/instance-rig)
+
+By default, instance-rig exports a GLB with a 22-joint skeleton and the character in a T-pose.
+
+For best results, use a textured character in an upright A- or T-pose with +Y up and +Z forward. Keep the arms clear of the torso and the legs apart.
+
+Instance-rig has been used in exhibitions to automatically rig 3D scans of thousands of visitors.
+
+## How It Works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="documentation/process_dark.png">
   <source media="(prefers-color-scheme: light)" srcset="documentation/process_bright.png">
-  <img src="documentation/process_bright.png" alt="Process">
+  <img src="https://raw.githubusercontent.com/cansik/instance-rig/main/documentation/process_bright.png" alt="Rigging a humanoid mesh with BodyPix">
 </picture>
 
-*Instance-rig process of skeleton and skin-weight generation.*
-
-Instance-rig simplifies the complex task of 3D rigging by projecting it into the 2D domain. It uses a pre-trained 2D pose estimation model ([BodyPix](https://blog.tensorflow.org/2019/11/updated-bodypix-2.html)) to analyze a rendered view of the 3D mesh. The insights from the 2D analysis, such as joint locations and body part segmentation, are then mapped back onto the 3D geometry to construct a hierarchical skeleton and generate smooth skin weights.
-
-The method is robust across a wide range of inputs and can operate on almost any mesh that exhibits a bipedal humanoid shape, without requiring manual cleanup or topology specific constraints. This makes it especially well suited for fast, fully automatic processing pipelines.
-
-Instance-rig has been validated in large scale exhibition environments, where thousands of visitors were scanned, reconstructed, and rigged fully automatically. In these real world scenarios, the system consistently delivered complete, animation ready humanoid rigs in under one second for meshes captured in standard T-pose or A-pose configurations.
-
-## How it Works
-
-The process is fully automated and consists of two main phases:
+Instance-rig renders the mesh from the front and uses [BodyPix](https://blog.tensorflow.org/2019/11/updated-bodypix-2.html) to locate joints and identify body parts. It maps these predictions back onto the mesh to build the skeleton and blend skin weights.
 
 ### 1. Skeleton Construction
-The system builds a hierarchical skeleton by identifying key anatomical landmarks.
-*   **2D Projection**: The 3D mesh is rendered into a 2D image from a frontal camera view.
-*   **Keypoint Detection**: BodyPix analyzes the image to find 2D pixel coordinates for 17 key joints (e.g., shoulders, knees).
-*   **3D Triangulation**: These 2D points are projected back into 3D space by ray-casting against the original mesh.
-*   **Hierarchy Generation** builds a 22-joint Mixamo-style skeleton rooted at `Hips`, including separate clavicles and toe bases. The mesh and skeleton share a `Root` node in glTF.
-*   **Rest Pose** uses local +Y along each bone. Positive local X rotation bends the elbows forward, and negative local X rotation bends the knees backward.
+
+* BodyPix detects 17 keypoints in the frontal view.
+* Ray casting against the mesh places the joints in 3D.
+* Instance-rig builds a 22-joint Mixamo-style skeleton rooted at `Hips`, including clavicles and toe bases. In glTF, the skinned mesh and the skeleton's `Root` are separate scene nodes.
+* Local +Y follows each bone. Positive local X rotation bends the elbows forward, and negative local X rotation bends the knees backward.
 
 You can learn more about 3D keypoint detection in the [muke](https://github.com/cansik/multiview-3d-keypoint-detection/) repository.
 
 ### 2. Skin Weight Generation
-The mesh vertices are bound to the skeleton using a "weight painting" process derived from segmentation maps.
-*   **Part Segmentation**: BodyPix generates a 2D map identifying body parts (e.g., torso, left arm).
-*   **Refinement**: The system programmatically subdivides broad regions (like the torso) to align with the more detailed spinal joints of the generated skeleton.
-*   **Influence Mapping** uses the same front-view projection as the renderer to sample a body part for each vertex.
-*   **Binding** checks weights against bone positions and uses connected mesh neighbors to repair implausible assignments.
-*   **Weight Blending** smooths compatible influences along mesh edges and uses distances to the adjacent bones to shape limb transitions. Each vertex retains up to four normalized weights.
-*   **Weight Repair** adjusts skin weights during T-pose correction only when doing so reduces the worst triangle edge stretch.
+
+* BodyPix segments the visible body parts. Instance-rig subdivides regions such as the torso to match the spine joints.
+* Each vertex receives an initial assignment from the frontal projection. Bone positions and connected mesh neighbors help correct implausible assignments.
+* Weights blend along mesh edges and across joints. Each vertex keeps up to four normalized influences.
+* During T-pose correction, instance-rig repairs severely stretched regions if the new weights reduce the maximum edge stretch.
 
 ## Installation
 
-Requires Python 3.12 or newer.
+Requires Python 3.12 or newer. On Linux, the Open3D 0.20 wheels require glibc 2.35 or newer.
 
 ```bash
 pip install instance-rig
 ```
 
-### Upgrading from 1.2.0 to 2.0.0
-
-* Use Python 3.12 or newer and regenerate cached predictions. BodyPix now runs on ONNX Runtime.
-* Remove `--t-pose`, `--smooth-weights` and `--smooth-weights-factor`. T-pose correction and weight blending are automatic. Use `--keep-pose` to preserve the input pose.
-* Update bone mappings for the new 22-joint Mixamo-style skeleton, including the clavicles and toes.
-* In Python, `auto_rig()` selects the exporter by file extension. Use `.glb` for binary output or `.gltf` for JSON with a separate `.bin`.
-
 ## Usage
 
-The CLI and Python API rebind the mesh to a T-pose by default and write a `.glb` beside the input file. Mesh parts share one skeleton and retain separate base color materials, textures and UVs in glTF and GLB.
+Rig an OBJ or GLB from the command line.
 
 ```bash
-instance-rig input_mesh.obj
+instance-rig character.obj
 ```
+
+This writes `character.glb` beside the input. A GLB input such as `character.glb` produces `character_rigged.glb`. In both GLB and glTF, mesh parts share one skeleton and retain separate base color materials, textures and UVs.
 
 ### Options
 
-*   `--output <file>`: Specify the output file path. Supported formats are `.glb`, `.gltf`, and `.dae` (experimental, mesh-only).
-*   `--keep-pose`: Preserve the input pose. In Python, set `rigger.t_pose = False` before calling `rigger.auto_rig(...)`.
-*   `--debug`: Display debug frames and additional information during processing.
-*   `--skip-prediction`: Attempt to use cached prediction results if available.
+* `--output <file>` selects the output path and format. Use `.glb` for a single binary file, `.gltf` for JSON with a separate `.bin`, or `.dae` for experimental mesh-only export.
+* `--keep-pose` preserves the input pose.
+* `--debug` displays debug views during processing.
+* `--skip-prediction` reuses a trusted local prediction cache if available.
 
-### Example
+### Python
 
-Rig a mesh and save it as a glTF file.
+```python
+from instancerig.InstanceRig import InstanceRig
 
-```bash
-instance-rig character.obj --output character.gltf
+rigger = InstanceRig()
+rig = rigger.auto_rig("character.obj", "character.glb")
 ```
+
+To keep the input pose, set `rigger.t_pose = False` before calling `auto_rig()`.
 
 ### Unity 6
 
@@ -83,19 +83,19 @@ instance-rig character.obj --output character.gltf
 2. Select the file, open **Animation**, set **Animation Type** to **Mecanim Humanoid** and click **Apply**.
 3. Drag the model into the scene and assign an Animator Controller with a Humanoid clip.
 
-For runtime loading, use UnityGLTF's `GLTFSceneImporter`, map the bones to Unity's Humanoid names and assign the avatar created by `AvatarBuilder.BuildHumanAvatar` to the Animator.
+The [Unity example](https://github.com/cansik/instance-rig/tree/main/examples/unity) shows how to load a GLB at runtime, build a Humanoid Avatar and play a walk cycle.
 
 ### Web demo and API
 
-Run the FastAPI demo from the repository root.
+To run the FastAPI demo locally, use the following command from the repository root.
 
 ```bash
 uv run --group demo uvicorn demo.app:app --port 7860
 ```
 
-Open [the viewer](http://127.0.0.1:7860/) and try **Open example** or upload a self-contained GLB or a ZIP with one OBJ, its MTL and textures. The viewer loads Three.js from jsDelivr. Rigging runs on the server.
+Open [the viewer](http://127.0.0.1:7860/) and select **Open example** to try a precomputed rig. You can also upload a self-contained GLB or a ZIP with one OBJ, its MTL and textures. The viewer loads Three.js from jsDelivr. Rigging runs on the server.
 
-Switch between **Original**, **Rigged** and **Weights**. Click the mesh to isolate a bone and hover to read its influence. Use **Walk** to check deformation and drag the timeline to pause at a specific pose. The downloaded GLB contains the rig and skin. The walk is for preview only.
+Switch between **Original**, **Rigged** and **Weights**. In **Weights**, click the mesh to isolate a bone and hover to read its influence. Use **Walk** to check deformation and drag the timeline to inspect a pose. The walk is a preview and is excluded from the downloaded GLB.
 
 The viewer and [interactive API docs](http://127.0.0.1:7860/docs) use the same endpoint. It returns a GLB directly. Set `t_pose=false` to keep the input pose.
 
@@ -103,35 +103,27 @@ The viewer and [interactive API docs](http://127.0.0.1:7860/docs) use the same e
 curl -f http://127.0.0.1:7860/rig -F file=@demo/static/example.glb -o rigged.glb
 ```
 
-**Open example** loads a precomputed rig. The example is adapted from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](demo/static/rocketbox-license.txt)). The walk uses the same [CC0 animation by Quaternius and KinemIQ](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0) as the [Unity example](examples/unity).
+The example is adapted from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](https://github.com/cansik/instance-rig/blob/main/demo/static/rocketbox-license.txt)). The viewer and Unity example use a [CC0 walk cycle by Quaternius and KinemIQ](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0).
 
 ## Model Assets and Caching
 
 BodyPix downloads its ONNX model on first use. On Apple Silicon it uses Core ML with CPU fallback. Other platforms use ONNX Runtime on CPU.
 
-The model cache defaults to the following locations.
-- **Linux/macOS**: `~/.cache/instancerig`
-- **Windows**: `%LOCALAPPDATA%\instancerig`
-
-You can override this location by setting the `INSTANCERIG_CACHE_DIR` environment variable. For offline environments, pre-download the model files and place them in this directory.
+The model is cached in `~/.cache/instancerig` on Linux and macOS or `%LOCALAPPDATA%\instancerig` on Windows. Set `INSTANCERIG_CACHE_DIR` to use a different directory.
 
 ## Benchmark
 
 `make benchmark` downloads four [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) characters and rigs each in its original A-pose and a generated T-pose. The inputs contain only textured geometry. Reports, renders and exported GLBs go to `.benchmark/results/`.
 
-The benchmark measures joint error, per-vertex weight L1 distance and vertex displacement after 60° elbow and knee bends. `bend_mm` uses reference axes and `local_bend_mm` uses the exported rig's local axes. Reports include all 22 joints and separate `shared_*` scores for comparison with the original 18 joints. Timings include mesh import through GLB export, with a separate warm-up and three runs per pose.
+The benchmark measures joint error, skin weight differences, and vertex displacement after 60° elbow and knee bends. It times the full pipeline from import through GLB export, with a warm-up and three runs per pose.
 
-Run `uv run --group benchmark python -m benchmark.compare --t-pose` to measure corrected exports against the reference T-pose. Results in `.benchmark/t-pose/` include surface error, maximum edge growth (`max_edge_growth_mm`) and limb angles. Add `--occlusions` to test six additional poses with overlapping limbs.
-
-Use `--multi-material` to keep separate textures and material groups in the benchmark inputs.
-
-Add `--references /path/to/models` to benchmark local textured GLBs with a single skin and a supported Mixamo, Rigify or Character Creator skeleton. Both poses are generated from the bind pose. For files in centimeters, put `{"Character": {"scale": 0.01}}` in the folder's `manifest.json` for `Character.glb`.
+Run `uv run --group benchmark python -m benchmark.compare --t-pose` to evaluate T-pose correction. Add `--occlusions` for overlapping limbs or `--multi-material` to preserve material groups. See `--help` for more options, including local reference GLBs.
 
 ## Limitations
 
-* **Pose Assumption**: Use an upright A- or T-pose with +Y up and +Z forward. Input scale is preserved. Use meters for glTF.
-* **Single View**: The analysis relies on a single frontal view, so occluded parts or complex poses may not be rigged correctly. 
-* **Collada Export**: The `.dae` export is currently experimental and only supports mesh data. Joints and skin weights are not included in the export.
+* The input scale is preserved. Use meters for glTF.
+* The single frontal view makes occluded limbs and complex poses harder to rig correctly.
+* The experimental Collada exporter writes only the mesh, without joints or skin weights.
 
 ## Credits
 

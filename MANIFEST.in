@@ -1,5 +1,5 @@
 include LICENSE
 include README.md
 include pyproject.toml
-graft instancerig
-global-exclude *.py[cod]
+recursive-include instancerig *.py
+prune tests

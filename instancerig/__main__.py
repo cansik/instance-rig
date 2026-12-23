@@ -18,9 +18,10 @@ last_time = 0
 
 def parse_arguments():
     a = argparse.ArgumentParser(
-        prog="instance-rig", description="3D Human pose auto rigging by using 2d projections and pose detection."
+        prog="instance-rig",
+        description="Automatically generate skeletons and skin weights for 3D humanoid meshes using 2D pose estimation.",
     )
-    a.add_argument("input", type=str, help="Path to the mesh (*.obj) file.")
+    a.add_argument("input", type=str, help="Path to an OBJ or GLB mesh.")
     a.add_argument(
         "--output", type=str, help="Result file. Supported formats: .glb, .gltf, .dae (experimental, mesh-only)."
     )
