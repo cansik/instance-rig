@@ -43,11 +43,14 @@ You can learn more about 3D keypoint detection in the [muke](https://github.com/
 
 ## Installation
 
-Requires Python 3.12 or newer. On Linux, the Open3D 0.20 wheels require glibc 2.35 or newer.
+Requires Python 3.12+ and, on Linux, glibc 2.35+ for Open3D.
 
-```bash
-pip install instance-rig
-```
+| Usage | Command |
+|---|---|
+| Run directly with [uv](https://docs.astral.sh/uv/) | `uvx instance-rig character.obj` |
+| Install the CLI | `uv tool install instance-rig` |
+| Add to a uv project | `uv add instance-rig` |
+| Install with pip | `pip install instance-rig` |
 
 ## Usage
 
