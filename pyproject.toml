@@ -1,28 +1,26 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "instance-rig"
-version = "1.2.0"
-description = "3D Human pose auto rigging by using 2d projections and pose detection."
+version = "2.0.0"
+description = "Automatically generate skeletons and skin weights for 3D humanoid meshes using 2D pose estimation."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 
 authors = [
     { name = "Florian Bruggisser", email = "github@broox.ch" }
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
-    "License :: OSI Approved :: MIT License",
     "Intended Audience :: Developers",
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: MacOS :: MacOS X",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
@@ -30,20 +28,18 @@ classifiers = [
     "Topic :: Multimedia :: Graphics :: 3D Modeling",
     "Topic :: Scientific/Engineering :: Image Processing",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-    "muke~=0.4.0",
+    "muke~=0.6.0",
     "rich",
-    "tensorflow-macos; platform_system == 'Darwin'",
-    "tensorflow-metal; platform_system == 'Darwin'",
-    "tensorflow; platform_system != 'Darwin'",
-    "tf-bodypix~=0.4.2",
-    "open3d>=0.16.0",
-    "opencv-python",
+    "visiongraph-bodypix==0.2.0",
+    "open3d>=0.20.0",
+    "opencv-contrib-python>=4.10",
+    "scipy>=1.15",
     "numba",
-    "numpy",
+    "numpy>=2",
     "pycollada>=0.9.3",
-    "volumesh>=1.2.5",
+    "volumesh>=1.5.1",
 ]
 
 [project.urls]
@@ -56,24 +52,27 @@ dev = [
 ]
 
 lint = [
-    "ruff>=0.14.8",
+    "ruff>=0.17.7",
+]
+
+benchmark = [
+    "ufbx==0.0.5",
 ]
 
 demo = [
-    "gradio~=6.5.0",
-    "pytz>=2025.2",
+    "fastapi",
+    "python-multipart",
+    "uvicorn",
 ]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 120
 indent-width = 4
 respect-gitignore = true
 
-exclude = []
-
 [tool.ruff.lint]
-# select = ["FA100", "UP006"]
+select = ["E4", "E7", "E9", "F"]
 
 [tool.ruff.format]
 # Use double quotes for strings
@@ -84,10 +83,8 @@ indent-style = "space"
 
 docstring-code-format = true
 
-exclude = []
-
-[tool.setuptools]
-packages = ["instancerig"]
+[tool.setuptools.packages.find]
+include = ["instancerig", "instancerig.*"]
 
 [project.scripts]
 instance-rig = "instancerig.__main__:main"

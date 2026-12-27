@@ -1,0 +1,23 @@
+/Library/
+/Temp/
+/Logs/
+/obj/
+/Build/
+/Builds/
+/UserSettings/
+/.vs/
+/.vscode/
+*.csproj
+*.sln
+*.slnx
+*.glb
+*.glb.meta
+
+# Unity recreates the default settings and UnityGLTF preferences on import.
+/ProjectSettings/*
+!/ProjectSettings/ProjectVersion.txt
+!/ProjectSettings/EditorBuildSettings.asset
+!/ProjectSettings/GraphicsSettings.asset
+!/ProjectSettings/EditorSettings.asset
+/Assets/Resources/UnityGLTFSettings.asset*
+/Assets/Resources.meta

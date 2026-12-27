@@ -5,7 +5,7 @@ from instancerig.BodyPixDetector import BodyPixDetector
 image = cv2.imread("media/human.jpg")
 
 detector = BodyPixDetector()
-result = detector.detect(image)
+result = detector.detect(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
 
 h, w = image.shape[:2]
 for kp in result:

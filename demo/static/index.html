@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Instance Rig</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <div id="stage" hidden></div>
+      <section id="empty">
+        <svg id="glyph" viewBox="0 0 112 96" aria-hidden="true">
+          <path d="M56 15v33M15 45l17-12 12-11h24l12 11 17 12M56 48l-9 4-4 19-4 19M56 48l9 4 4 19 4 19" />
+          <g fill="#090909" stroke="#ececec">
+            <circle cx="56" cy="9" r="6" />
+            <circle cx="44" cy="22" r="3" />
+            <circle cx="68" cy="22" r="3" />
+            <circle cx="32" cy="33" r="2.5" />
+            <circle cx="80" cy="33" r="2.5" />
+            <circle cx="15" cy="45" r="2.5" />
+            <circle cx="97" cy="45" r="2.5" />
+            <circle cx="56" cy="48" r="3" />
+            <circle cx="43" cy="71" r="2.5" />
+            <circle cx="69" cy="71" r="2.5" />
+            <circle cx="39" cy="90" r="2.5" />
+            <circle cx="73" cy="90" r="2.5" />
+          </g>
+        </svg>
+        <h1>Rig a 3D character</h1>
+        <p>Drop a GLB or a ZIP with an OBJ and its textures anywhere.</p>
+        <div class="actions">
+          <button class="primary" id="choose" data-icon="folder">Choose file</button
+          ><button id="example" class="outline">Open example</button>
+        </div>
+      </section>
+    </main>
+    <section id="inspect" hidden>
+      <div class="row">
+        <select id="bone" aria-label="Bone influence">
+          <option value="-1">All bones</option></select
+        ><output id="value"></output>
+      </div>
+      <div id="scale" hidden>
+        <span>0%</span>
+        <div></div>
+        <span>100%</span>
+      </div>
+      <div id="hint">Click the mesh to isolate a bone</div>
+    </section>
+    <header>
+      <div>
+        <button id="brand" disabled title="Back to upload"><span id="name">Instance Rig</span></button>
+        <div id="meta" hidden></div>
+        <a
+          id="credit"
+          hidden
+          href="https://github.com/microsoft/Microsoft-Rocketbox"
+          target="_blank"
+          rel="noopener"
+          title="View Microsoft Rocketbox on GitHub"
+        >
+          Microsoft Rocketbox
+        </a>
+      </div>
+      <nav>
+        <button id="open" hidden data-icon="folder" aria-label="Open file"><span>Open</span></button
+        ><a hidden id="download" data-icon="download" download aria-label="Download rigged GLB"
+          ><span>Download GLB</span></a
+        ><button id="api" data-icon="code">API</button>
+      </nav>
+    </header>
+    <footer>
+      <button id="guide" data-icon="info">Input guide</button>
+      <div id="tools" hidden>
+        <div class="strip">
+          <button id="original" aria-pressed="false">Original</button
+          ><button id="rigged" aria-pressed="true">Rigged</button
+          ><button id="weights" aria-pressed="false">Weights</button>
+        </div>
+        <button id="skeleton" aria-pressed="true" data-icon="person" title="Skeleton" aria-label="Skeleton">
+          <span>Skeleton</span>
+        </button>
+        <div id="motion">
+          <button id="play" data-icon="play" aria-label="Walk" title="Walk"><span>Walk</span></button>
+          <div hidden id="transport">
+            <input type="range" id="time" aria-label="Walk cycle" min="0" max="1000" value="0" /><button
+              id="stop"
+              data-icon="close"
+              title="Stop walk"
+              aria-label="Stop walk"
+            ></button>
+          </div>
+        </div>
+        <button id="reset" data-icon="reset" title="Reset view" aria-label="Reset view"><span>Reset view</span></button>
+      </div>
+      <nav id="links">
+        <a href="https://github.com/cansik/instance-rig" target="_blank" rel="noopener" data-icon="external">GitHub</a>
+      </nav>
+    </footer>
+    <input type="file" accept=".glb,.zip" hidden id="file" />
+    <div id="status" role="status" hidden></div>
+    <div id="message" role="alert"></div>
+    <div id="drop" hidden>Drop to open</div>
+    <dialog id="apiBox">
+      <div class="row">
+        <h2>Rigging API</h2>
+        <button data-close data-icon="close" aria-label="Close API"></button>
+      </div>
+      <p>
+        Send a GLB or ZIP to <code>POST /rig</code> and receive a rigged GLB. Set <code>t_pose=false</code> to keep the
+        original pose.
+      </p>
+      <div class="strip">
+        <button id="curl" aria-pressed="true">cURL</button><button id="python" aria-pressed="false">Python</button>
+      </div>
+      <pre id="code"></pre>
+      <div class="row">
+        <a href="./docs" target="_blank">Interactive docs</a
+        ><button id="copy" class="outline" data-icon="copy">Copy</button>
+      </div>
+    </dialog>
+    <dialog id="info">
+      <div class="row">
+        <h2>Preparing a character</h2>
+        <button data-close data-icon="close" aria-label="Close guide"></button>
+      </div>
+      <p>
+        Use one upright character in an A-pose or T-pose with the hands clear of the body. Face the character toward +Z
+        with +Y up. Use meters for scale.
+      </p>
+      <p>
+        Choose a GLB with embedded textures, or zip the OBJ, MTL and texture images together. Keep their relative paths
+        intact.
+      </p>
+      <p>Walk by Quaternius and KinemIQ.</p>
+    </dialog>
+    <dialog id="confirm">
+      <div class="row">
+        <h2>Rig character</h2>
+        <button data-close data-icon="close" aria-label="Close"></button>
+      </div>
+      <p id="filename"></p>
+      <label><input type="checkbox" checked id="pose" />Correct to T-pose</label>
+      <p>Rigging sends your file to the server. Temporary files are removed after processing.</p>
+      <div class="row">
+        <button data-close>Cancel</button><button class="primary" id="submit">Rig character</button>
+      </div>
+    </dialog>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

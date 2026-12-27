@@ -2,14 +2,12 @@ import queue
 import threading
 import traceback
 from dataclasses import dataclass
-from functools import partial
 from queue import Queue
 from threading import Thread
 from typing import Optional, Union
 
 from open3d import geometry
 
-from instancerig import _gltf
 from instancerig.InstanceRig import InstanceRig
 from instancerig.model.Rig import Rig
 
@@ -18,8 +16,6 @@ from instancerig.model.Rig import Rig
 class RigTask:
     input_mesh: Union[str, geometry.TriangleMesh]
     output_path: str
-    smooth_weights: bool = True
-    smooth_weights_factor: int = 20
     rig: Optional[Rig] = None
 
 
@@ -65,7 +61,6 @@ class AsyncInstanceRig:
 
     def _main_loop(self):
         self.rigger = InstanceRig()
-        self.rigger.export_method = partial(_gltf.export, as_glb=True)
 
         self._initialized_flag.set()
 
@@ -76,14 +71,10 @@ class AsyncInstanceRig:
                 continue
 
             try:
-                # setting options
-                self.rigger.smooth_weights = task.smooth_weights
-                self.rigger.smooth_weights_factor = task.smooth_weights_factor
-
-                # rigging
                 if isinstance(task.input_mesh, geometry.TriangleMesh):
+                    export = self.rigger.get_export_method(task.output_path)
                     rig = self.rigger.auto_rig_model(task.input_mesh)
-                    self.rigger.export_method(task.output_path, task.input_mesh, rig)
+                    export(task.output_path, task.input_mesh, rig)
                 else:
                     rig = self.rigger.auto_rig(task.input_mesh, task.output_path)
             except Exception as ex:
@@ -95,14 +86,8 @@ class AsyncInstanceRig:
             task.rig = rig
             self.output_queue.put(rig)
 
-    def auto_rig(
-        self,
-        input_mesh: Union[str, geometry.TriangleMesh],
-        output_path: str,
-        smooth_weights: bool = True,
-        smooth_weights_factor: int = 20,
-    ) -> Rig:
-        task = RigTask(input_mesh, output_path, smooth_weights, smooth_weights_factor)
+    def auto_rig(self, input_mesh: Union[str, geometry.TriangleMesh], output_path: str) -> Rig:
+        task = RigTask(input_mesh, output_path)
         self.input_queue.put(task)
         rig = self.output_queue.get()
 

@@ -219,3 +219,4 @@ media
 .DS_Store
 *.pkl
 *.bak
+.benchmark/

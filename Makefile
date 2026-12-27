@@ -1,20 +1,26 @@
-.PHONY: fmt fmt-check lint autoformat build
+.PHONY: fmt fmt-check lint autoformat test benchmark build
 
 default: build
 
 # Code Style
 fmt:
-	uv run --group lint ruff format .
+	uv run --frozen --only-group lint ruff format .
 
 fmt-check:
-	uv run --group lint ruff format --check .
+	uv run --frozen --only-group lint ruff format --check .
 
 lint:
-	uv run --group lint ruff check .
+	uv run --frozen --only-group lint ruff check .
 
 autoformat:
-	uv run --group lint ruff format . && uv run --group lint ruff check --fix .
+	uv run --frozen --only-group lint ruff format . && uv run --frozen --only-group lint ruff check --fix .
+
+test:
+	uv run --locked --group demo python -m unittest discover -s tests
+
+benchmark:
+	uv run --locked --group benchmark python -m benchmark.compare
 
 # Deployment
 build:
-	rm -rf dist build *.egg-info && uv build
+	uv build --clear --no-sources
